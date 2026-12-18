@@ -33,6 +33,7 @@ public sealed class NyxGuiRootStack
 {
     private readonly List<Layer> _layers = new();
     private NyxElement? _capture;
+    private NyxElement? _hoveredRoot;
     private bool _prevLeftPressed;
     private bool _prevRightPressed;
 	private NyxElement? _leftPressedElement;
@@ -76,6 +77,7 @@ public sealed class NyxGuiRootStack
         if (i >= 0)
         {
             if (_capture == root) _capture = null;
+            if (_hoveredRoot == root) _hoveredRoot = null;
             _layers.RemoveAt(i);
         }
     }
@@ -122,6 +124,7 @@ public sealed class NyxGuiRootStack
 
         if (_capture is not null)
         {
+            UpdateHoveredRoot(_capture);
             if (leftDown) UpdateFocusFromPointer(x, y);
             Dispatch(_capture, x, y, leftDown, leftUp, rightDown, rightUp, wheelDelta);
             if (leftUp || rightUp) _capture = null;
@@ -137,10 +140,24 @@ public sealed class NyxGuiRootStack
             if (!layer.IsVisible || !layer.Root.Visible) continue;
             if (!layer.Root.HitTestSubtree(x, y)) continue;
 
+            UpdateHoveredRoot(layer.Root);
             Dispatch(layer.Root, x, y, leftDown, leftUp, rightDown, rightUp, wheelDelta);
             if (leftPressed || rightPressed) _capture = layer.Root;
             return;
         }
+
+        // Pointer left all roots: clear hover & tooltip state on the previously hovered root.
+        UpdateHoveredRoot(null);
+    }
+
+    private void UpdateHoveredRoot(NyxElement? next)
+    {
+        if (ReferenceEquals(_hoveredRoot, next))
+            return;
+
+        // Pass an off-screen point so children clear PointerInside / tooltip timers and raise MouseLeave.
+        _hoveredRoot?.OnMouseMove(int.MinValue / 2, int.MinValue / 2);
+        _hoveredRoot = next;
     }
 
     /// <summary>True when an editable text entry has keyboard focus.</summary>
