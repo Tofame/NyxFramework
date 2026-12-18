@@ -57,7 +57,11 @@ internal sealed class GuiFontRasterizer : IDisposable
             _typeface = SKTypeface.FromFile(path);
             if (_typeface is null)
                 return false;
-            _font = new SKFont(_typeface, sizePt);
+            _font = new SKFont(_typeface, sizePt)
+            {
+                Edging = SKFontEdging.Antialias,
+                Subpixel = true,
+            };
             _font.GetFontMetrics(out var metrics);
             _lineHeight = Math.Max(1, (int)Math.Ceiling(-metrics.Ascent + metrics.Descent));
             _hardenPixels = hardenPixels;
@@ -96,17 +100,13 @@ internal sealed class GuiFontRasterizer : IDisposable
 
         if (outlined)
         {
-            int innerW = (int)Math.Ceiling(bounds.Width) + pad * 2;
-            int innerH = (int)Math.Ceiling(bounds.Height) + pad * 2;
-            var ow = innerW + 2;
-            var oh = innerH + 2;
-            var pixels = new byte[ow * oh * 4];
-            
-            var innerPixels = RasterCharWhite(s, innerW, innerH, originX, originY, harden: true);
-            ComposeOutlinedDilate(innerPixels, innerW, innerH, pixels, ow, oh);
+            const int strokePad = 2;
+            var ow = (int)Math.Ceiling(bounds.Width) + (pad + strokePad) * 2;
+            var oh = (int)Math.Ceiling(bounds.Height) + (pad + strokePad) * 2;
+            var pixels = RasterCharOutlined(s, ow, oh, originX + strokePad, originY + strokePad);
 
-            float outOffsetX = bounds.Left - pad - 1f;
-            float outOffsetY = -ascent + bounds.Top - pad - 1f;
+            float outOffsetX = bounds.Left - pad - strokePad;
+            float outOffsetY = -ascent + bounds.Top - pad - strokePad;
 
             if (_atlas!.TryAddGlyph(ow, oh, pixels, out var uvX, out var uvY))
             {
@@ -114,7 +114,7 @@ internal sealed class GuiFontRasterizer : IDisposable
                     uvX / (float)_atlas.Width, uvY / (float)_atlas.Height,
                     (uvX + ow) / (float)_atlas.Width, (uvY + oh) / (float)_atlas.Height,
                     ow, oh,
-                    outOffsetX, outOffsetY, 
+                    outOffsetX, outOffsetY,
                     advanceX
                 );
                 cache[c] = info;
@@ -145,6 +145,45 @@ internal sealed class GuiFontRasterizer : IDisposable
         }
 
         return false;
+    }
+
+    private byte[] RasterCharOutlined(string s, int w, int h, float originX, float originY)
+    {
+        var info = new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        using var bitmap = new SKBitmap(info);
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear(SKColors.Transparent);
+
+        // Smooth anti-aliased black outline, then crisp white fill on top so tinting
+        // colors the glyph interior while keeping the outline dark and clean.
+        using (var strokePaint = new SKPaint
+        {
+            Color = new SKColor(0, 0, 0, 225),
+            IsAntialias = true,
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = 2.2f,
+            StrokeJoin = SKStrokeJoin.Round,
+            StrokeCap = SKStrokeCap.Round,
+        })
+        {
+            canvas.DrawText(s, originX, originY, SKTextAlign.Left, _font!, strokePaint);
+        }
+
+        using (var fillPaint = new SKPaint
+        {
+            Color = SKColors.White,
+            IsAntialias = true,
+            Style = SKPaintStyle.Fill,
+        })
+        {
+            canvas.DrawText(s, originX, originY, SKTextAlign.Left, _font!, fillPaint);
+        }
+
+        canvas.Flush();
+
+        var pixels = new byte[w * h * 4];
+        System.Runtime.InteropServices.Marshal.Copy(bitmap.GetPixels(), pixels, 0, pixels.Length);
+        return pixels;
     }
 
     private byte[] RasterCharWhite(string s, int w, int h, float originX, float originY, bool harden)
