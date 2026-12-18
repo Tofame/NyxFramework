@@ -10,7 +10,7 @@ This project is the main executable for the sample game client, orchestrating in
 ## Key Screens & UI Extensions
 
 - **Screens**: Handles main menu, character lobby, and main gameplay screens (e.g. `GameplayScreen`).
-- **UI Customizations**: Programs custom widget behaviors for inventories (`UIItem`, `UIItemStackOverlay`), overlay panels (`NyxGUI_Extend/`), and the desktop mobile HUD preview (`SandboxMobilePreview`, toggled with `F9`).
+- **UI Customizations**: Programs custom widget behaviors for inventories (`UIItem`, `UIItemStackOverlay`) and overlay panels, located in `NyxGUI_Extend/`.
 
 ## Conventions
 

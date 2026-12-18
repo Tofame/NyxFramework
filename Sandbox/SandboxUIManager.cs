@@ -30,7 +30,6 @@ internal sealed class SandboxUIManager : IDisposable
 	private SandboxQuestLog? _questLog;
 	private SandboxTaskList? _taskList;
 	private SandboxObjectFit? _objectFit;
-	private SandboxMobilePreview? _mobilePreview;
 	private NyxGuiSettings? _settings;
 	private int _lastVpW;
 	private int _lastVpH;
@@ -153,8 +152,6 @@ internal sealed class SandboxUIManager : IDisposable
 		}
 
 		_actionBar?.SetSpellCatalog(gameWorld.SpellCatalog);
-		if (_guiRoots is not null && _mobilePreview is null)
-			_mobilePreview = new SandboxMobilePreview(_guiRoots, _lastVpW > 0 ? _lastVpW : SandboxDefaults.WindowWidth, _lastVpH > 0 ? _lastVpH : SandboxDefaults.WindowHeight);
 	}
 
 	public void ProcessMouse(IInputContext input)
@@ -196,7 +193,6 @@ internal sealed class SandboxUIManager : IDisposable
 		_taskList?.Update(input, _guiRoots);
 		_objectFit?.Update(input, _guiRoots);
 		_fileDialog?.Update(input, _guiRoots);
-		_mobilePreview?.Update(deltaTime, input, gameWorld, _guiRoots);
 
 		if (_guiRoots is not null)
 		{
@@ -231,7 +227,6 @@ internal sealed class SandboxUIManager : IDisposable
 		_questLog?.UpdateViewport(width, height);
 		_taskList?.UpdateViewport(width, height);
 		_objectFit?.UpdateViewport(width, height);
-		_mobilePreview?.UpdateViewport(width, height);
 		_actionBar?.UpdateViewport(width, height);
 		_inventory?.UpdateViewport(width, height);
 		_minimap?.UpdateViewport(width, height);

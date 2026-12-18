@@ -6,7 +6,7 @@ Welcome to NyxFramework. This file defines the global solution layout, build rul
 
 - **.NET 10 SDK** required. Solution file is `NyxFramework.slnx` (XML format, VS 2022 17.10+).
 - `dotnet build NyxFramework.slnx` — builds all projects.
-- `dotnet run --project Sandbox/Sandbox.csproj` — runs the sample game (press `F9` in-game for the desktop mobile HUD preview). Needs client asset files (`*.dat` / `*.spr` or `things.json` / `Nyx.assets`) present at runtime.
+- `dotnet run --project Sandbox/Sandbox.csproj` — runs the sample game. Needs client asset files (`*.dat` / `*.spr` or `things.json` / `Nyx.assets`) present at runtime.
 - `dotnet build NyxMobile/NyxMobile.csproj -t:Run` — builds, installs, and launches the Android OpenGL ES 3.0 host app (kept outside `NyxFramework.slnx` so desktop builds stay fast).
 - No linter, formatter, or `.editorconfig` configured. No CI workflows.
 
