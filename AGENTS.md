@@ -6,7 +6,8 @@ Welcome to NyxFramework. This file defines the global solution layout, build rul
 
 - **.NET 10 SDK** required. Solution file is `NyxFramework.slnx` (XML format, VS 2022 17.10+).
 - `dotnet build NyxFramework.slnx` — builds all projects.
-- `dotnet run --project Sandbox/Sandbox.csproj` — runs the sample game. Needs client asset files (`*.dat` / `*.spr`) present at runtime.
+- `dotnet run --project Sandbox/Sandbox.csproj` — runs the sample game (press `F9` in-game for the desktop mobile HUD preview). Needs client asset files (`*.dat` / `*.spr` or `things.json` / `Nyx.assets`) present at runtime.
+- `dotnet build NyxMobile/NyxMobile.csproj -t:Run` — builds, installs, and launches the Android OpenGL ES 3.0 host app (kept outside `NyxFramework.slnx` so desktop builds stay fast).
 - No linter, formatter, or `.editorconfig` configured. No CI workflows.
 
 ## Tests
@@ -44,6 +45,7 @@ For project-specific rules, APIs, and folder layouts, refer to their localized `
 5. **[NyxGUIRender/AGENTS.md](file:///d:/ReposCSharp/NyxFramework/NyxGUIRender/AGENTS.md)** — OpenGL backend for NyxGUI.
 6. **[NyxNetwork/AGENTS.md](file:///d:/ReposCSharp/NyxFramework/NyxNetwork/AGENTS.md)** — Socket management, packets queue, serialization.
 7. **[Sandbox/AGENTS.md](file:///d:/ReposCSharp/NyxFramework/Sandbox/AGENTS.md)** — Game shell, configuration, gameplay modules (Map, Core, Spells, UI).
+8. **[NyxMobile/AGENTS.md](file:///d:/ReposCSharp/NyxFramework/NyxMobile/AGENTS.md)** — Android OpenGL ES 3.0 host app, multi-touch/safe-area bridge, and Sandbox mobile runner.
 
 ## Global Conventions
 

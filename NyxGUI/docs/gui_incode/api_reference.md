@@ -383,6 +383,37 @@ Multi-touch 4-way / 8-way directional pad.
 - **Events**:
   - `event EventHandler<NyxDPadEventArgs>? DirectionChanged`: Fires when direction changes.
 
+---
+
+### `NyxScaffold` (inherits from `NyxContainer`)
+Flutter-style page container with optional AppBar, body slot, bottom navigation bar, and floating action button.
+- **Properties**:
+  - `Title` (`string`): Optional top AppBar title.
+  - `AppBarHeight` / `BottomBarHeight` / `FabSize` (`int`): Slot dimensions.
+  - `TransparentBody` (`bool`): Leaves body transparent so a game world rendered behind the UI remains visible.
+  - `Body` (`NyxElement?`), `BottomBar` (`NyxBottomNavBar?`), `FloatingActionButton` (`NyxTouchButton?`).
+
+---
+
+### `NyxBottomNavBar`
+Material 3 / Flutter-style bottom navigation bar with active pill indicator and optional badges.
+- **Methods**: `AddItem(string label, string? badge = null)`, `SetItems(IEnumerable<NyxNavItem>)`, `Select(int index)`.
+- **Events**: `event EventHandler<NyxNavSelectionChangedEventArgs>? SelectedIndexChanged`.
+
+---
+
+### `NyxSnackbar`
+Floating bottom toast/snackbar with optional action button and auto-dismiss timer.
+- **Methods**: `Show(string message, float durationSeconds = 2.5f, string? actionLabel = null, Action? onAction = null)`, `Dismiss()`, `Update(float deltaSeconds)`.
+
+---
+
+### `NyxMobileHost` & `INyxMobilePlatform`
+Cross-platform bridge connecting Android/iOS/custom hosts to `NyxGuiRootStack`.
+- `FeedTouch(ReadOnlySpan<NyxTouchPoint>)`: Routes multi-touch input and auto-syncs OS soft-keyboard visibility.
+- `FeedSoftKey(NyxGuiKey key, char? character = null)`: Routes soft-keyboard input to the focused text entry.
+- `FeedDisplayMetrics(NyxDisplayMetrics)`: Propagates DPI scale, safe-area insets, and `NyxBreakpoint` (`Compact` / `Medium` / `Expanded`).
+
 ## 6. Layout Strategy Classes (`NyxLayout`)
 
 Base abstract class for all layout strategies, delegating the measurement and arrangement steps of containers.
