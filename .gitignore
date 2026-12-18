@@ -49,3 +49,6 @@ Sandbox/resources/assets/Nyx.assets
 /Sandbox/NyxGameMap/obj
 /MapConverter/bin
 /MapConverter/obj
+/NyxMobile/bin
+/NyxMobile/obj/Debug
+/NyxMobile/obj
