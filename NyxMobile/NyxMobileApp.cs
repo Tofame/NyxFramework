@@ -13,6 +13,7 @@ public sealed class NyxMobileApp : IDisposable
 {
 	private readonly GL _gl;
 	private readonly NyxGuiRenderer _guiRenderer;
+	private readonly NyxMobileWorld _world;
 	private readonly NyxGuiRootStack _roots = new();
 	private readonly NyxGuiTheme _theme = new();
 	private readonly NyxSafeAreaContainer _safeArea;
@@ -20,6 +21,7 @@ public sealed class NyxMobileApp : IDisposable
 	private readonly NyxContainer _body;
 	private readonly NyxVirtualJoystick _joystick;
 	private readonly NyxTouchButton _actionBtn;
+	private readonly NyxTouchButton _mountBtn;
 	private readonly NyxTextBox _chatInput;
 	private readonly NyxButton _sendBtn;
 	private readonly NyxSnackbar _snackbar;
@@ -33,21 +35,23 @@ public sealed class NyxMobileApp : IDisposable
 	private float _castFlash;
 	private float _castCooldown;
 
-	public NyxMobileApp(GL gl, INyxMobilePlatform? platform = null, string? fontPath = null, float density = 1f)
+	public NyxMobileApp(GL gl, INyxMobilePlatform? platform = null, string? fontPath = null, float density = 1f, string? dataRoot = null)
 	{
 		_gl = gl;
 		_density = Math.Max(1f, density);
 		_guiRenderer = new NyxGuiRenderer(gl, fontPath is not null
 			? new NyxGuiFontOptions { FontFileName = fontPath, SizePt = 14f * _density }
 			: null);
+		_world = new NyxMobileWorld(gl, dataRoot);
 		Host = new NyxMobileHost(_roots, platform);
 
 		_snackbar = new NyxSnackbar("mobile_snackbar");
+		_snackbar.Show(_world.StatusMessage, 3.0f);
 
 		_safeArea = new NyxSafeAreaContainer("mobile_safe_area");
 		_scaffold = new NyxScaffold("mobile_scaffold")
 		{
-			Title = "NyxFramework Mobile",
+			Title = _world.IsLoaded ? "NyxFramework Mobile" : _world.StatusMessage,
 			TransparentBody = true,
 		};
 
@@ -97,12 +101,27 @@ public sealed class NyxMobileApp : IDisposable
 			if (_castCooldown > 0f) return;
 			_castCooldown = 1.2f;
 			_castFlash = 0.45f;
-			_snackbar.Show($"Cast! Pos ({_playerX:0.0}, {_playerY:0.0})");
+			_world.TriggerCastEffect();
+			_snackbar.Show(_world.IsLoaded
+				? $"Cast! Tile ({_world.TileX}, {_world.TileY}, {_world.TileZ})"
+				: $"Cast! Pos ({_playerX:0.0}, {_playerY:0.0})");
+		};
+
+		_mountBtn = new NyxTouchButton("mobile_mount")
+		{
+			Label = "MOUNT",
+			Circular = true,
+		};
+		_mountBtn.Click += (_, _) =>
+		{
+			_world.ToggleMount();
+			_snackbar.Show(_world.IsMounted ? "Mounted!" : "Dismounted!", 1.4f);
 		};
 
 		_body.AddChild(_chatInput);
 		_body.AddChild(_sendBtn);
 		_body.AddChild(_joystick);
+		_body.AddChild(_mountBtn);
 		_body.AddChild(_snackbar);
 
 		_scaffold.Body = _body;
@@ -112,6 +131,8 @@ public sealed class NyxMobileApp : IDisposable
 	}
 
 	public NyxMobileHost Host { get; }
+	public bool IsWorldLoaded => _world.IsLoaded;
+	public string WorldStatus => _world.StatusMessage;
 
 	private void SubmitChat()
 	{
@@ -160,6 +181,9 @@ public sealed class NyxMobileApp : IDisposable
 		var stickSize = Dp(144);
 		_joystick.SetBounds(new NyxRect(body.X + pad, body.Bottom - stickSize - pad, stickSize, stickSize));
 
+		var mountSize = Dp(54);
+		_mountBtn.SetBounds(new NyxRect(body.Right - mountSize - Dp(22), _actionBtn.Bounds.Y - mountSize - Dp(14), mountSize, mountSize));
+
 		var snackW = Math.Min(Dp(300), Math.Max(Dp(180), body.Width - pad * 2));
 		var snackH = Dp(40);
 		_snackbar.SetBounds(new NyxRect(body.X + (body.Width - snackW) / 2, body.Y + pad + inputH + Dp(8), snackW, snackH));
@@ -170,10 +194,13 @@ public sealed class NyxMobileApp : IDisposable
 		var dt = Math.Clamp(deltaSeconds, 0f, 0.1f);
 		_snackbar.Update(dt);
 
-		// Move player smoothly with virtual joystick
-		const float moveSpeed = 4.5f;
-		if (_joystick.Magnitude > 0f)
+		if (_world.IsLoaded)
 		{
+			_world.Update(dt, _joystick.Direction);
+		}
+		else if (_joystick.Magnitude > 0f)
+		{
+			const float moveSpeed = 4.5f;
 			_playerX += _joystick.AxisX * moveSpeed * dt;
 			_playerY += _joystick.AxisY * moveSpeed * dt;
 		}
@@ -203,10 +230,32 @@ public sealed class NyxMobileApp : IDisposable
 		_gl.ClearColor(0.08f, 0.12f, 0.10f, 1f);
 		_gl.Clear(ClearBufferMask.ColorBufferBit);
 
+		if (_world.IsLoaded)
+			_world.Render(_body.Bounds, _height, _density);
+
 		_guiRenderer.BeginFrame();
-		DrawWorldPreview(_guiRenderer);
+		if (!_world.IsLoaded)
+			DrawWorldPreview(_guiRenderer);
+		else
+			DrawChatLogOverlay(_guiRenderer);
 		_roots.Paint(_guiRenderer, _theme);
 		_guiRenderer.EndFrame();
+	}
+
+	private void DrawChatLogOverlay(INyxGuiPainter painter)
+	{
+		if (_chatLog.Count == 0)
+			return;
+		var view = _body.Bounds;
+		var lineH = (int)(22 * _density);
+		var pad = (int)(12 * _density);
+		var y = _joystick.Bounds.Y - pad - _chatLog.Count * lineH;
+		for (var i = 0; i < _chatLog.Count; i++)
+		{
+			var msgRect = new NyxRect(view.X + pad, y + i * lineH, view.Width - pad * 2, lineH);
+			painter.FillRoundedRect(msgRect, new NyxColor(16, 18, 24, 175), 4f * _density);
+			painter.DrawText(msgRect.Inset((int)(8 * _density), 0, (int)(8 * _density), 0), _chatLog[i].Text, NyxTextAlign.TopLeft, _theme.TextPrimary);
+		}
 	}
 
 	private void DrawWorldPreview(INyxGuiPainter painter)
@@ -283,5 +332,9 @@ public sealed class NyxMobileApp : IDisposable
 		}
 	}
 
-	public void Dispose() => _guiRenderer.Dispose();
+	public void Dispose()
+	{
+		_world.Dispose();
+		_guiRenderer.Dispose();
+	}
 }

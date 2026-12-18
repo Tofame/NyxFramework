@@ -208,7 +208,14 @@ internal sealed class NyxGlSurfaceView : GLSurfaceView, GLSurfaceView.IRenderer
 		var silkGl = GL.GetApi(new AndroidEglContext());
 		var fontPath = File.Exists("/system/fonts/Roboto-Regular.ttf") ? "/system/fonts/Roboto-Regular.ttf" : null;
 		var density = _activity.Resources?.DisplayMetrics?.Density ?? 1f;
-		_app = new NyxMobileApp(silkGl, _platform, fontPath, density);
+		var internalRoot = _activity.FilesDir?.AbsolutePath;
+		var externalRoot = _activity.GetExternalFilesDir(null)?.AbsolutePath;
+		var dataRoot = internalRoot is not null && File.Exists(Path.Combine(internalRoot, "assets", "things.json"))
+			? internalRoot
+			: externalRoot ?? internalRoot;
+		Android.Util.Log.Info("NyxMobile", $"OnSurfaceCreated dataRoot={dataRoot}");
+		_app = new NyxMobileApp(silkGl, _platform, fontPath, density, dataRoot);
+		Android.Util.Log.Info("NyxMobile", $"World loaded={_app.IsWorldLoaded} status={_app.WorldStatus}");
 		_lastFrameTicks = System.Diagnostics.Stopwatch.GetTimestamp();
 	}
 

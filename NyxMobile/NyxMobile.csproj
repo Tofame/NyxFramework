@@ -14,9 +14,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\NyxAssets\NyxAssets.csproj" />
+    <ProjectReference Include="..\NyxDrawer\NyxDrawer.csproj" />
     <ProjectReference Include="..\NyxGUI\NyxGUI.csproj" />
     <ProjectReference Include="..\NyxGUIRender\NyxGUIRender.csproj" />
     <ProjectReference Include="..\NyxRender\NyxRender.csproj" />
+    <ProjectReference Include="..\Sandbox\NyxGameCore\NyxGameCore.csproj" />
+    <ProjectReference Include="..\Sandbox\NyxGameMap\NyxGameMap.csproj" />
   </ItemGroup>
 
 </Project>
