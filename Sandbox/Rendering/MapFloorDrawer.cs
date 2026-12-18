@@ -60,6 +60,8 @@ internal static class MapFloorDrawer
 		var tileCache = _cachedTileCache;
 
 		Span<TileStackEntry> tempStack = stackalloc TileStackEntry[64];
+		var (maxRedrawW, maxRedrawH) = things.GetMaxLyingItemRedrawSpan();
+		var hasTopCorrections = false;
 
 		// Compute z-range with floor limits.
 			int ceilingZ = FindCeilingZ(map, things, playerPos, 0);
@@ -83,33 +85,49 @@ internal static class MapFloorDrawer
 				var maxTx = Math.Max(0, maxVisualTx + dz);
 				var maxTy = Math.Max(0, maxVisualTy + dz);
 
-				// Only zero the slice we use (not the entire rented array).
-				topCorrection.AsSpan(0, required).Clear();
-				topDraws.AsSpan(0, required).Clear();
-				tileCache.AsSpan(0, required).Clear();
+				var floorHasAnyTile = false;
+				var floorHasAnyItems = false;
 
-				// Populate tile cache for the current floor
+				// Populate tile cache for the current floor (overwrites every slot in range,
+				// so clearing the whole ~365KB CachedTile array per floor is unnecessary).
 				for (var ty = minTy; ty <= maxTy; ty++)
 				{
+					var rowBase = (ty - minTy) * stride;
 					for (var tx = minTx; tx <= maxTx; tx++)
 					{
-						var idx = (ty - minTy) * stride + (tx - minTx);
+						var idx = rowBase + (tx - minTx);
 						var tile = map.GetTile(new Position(tx, ty, z));
-						tileCache[idx].Tile = tile;
+						ref var cached = ref tileCache[idx];
+						cached.Tile = tile;
+
+						if (!tile.HasGround && !tile.HasItems)
+						{
+							cached.StackCount = 0;
+							continue;
+						}
+
+						floorHasAnyTile = true;
+						if (tile.HasItems)
+							floorHasAnyItems = true;
 
 						int cnt = tile.FillStack(tempStack);
-						tileCache[idx].StackCount = cnt;
+						cached.StackCount = cnt;
 						for (int i = 0; i < cnt; i++)
 						{
-							tileCache[idx].Stack[i] = ((uint)tempStack[i].DatId << 16) | tempStack[i].Count;
+							cached.Stack[i] = ((uint)tempStack[i].DatId << 16) | tempStack[i].Count;
 						}
 					}
 				}
 
-				var (maxRedrawW, maxRedrawH) = things.GetMaxLyingItemRedrawSpan();
-				if (maxRedrawW > 0 || maxRedrawH > 0)
+				if (hasTopCorrections)
 				{
-					CalculateTopCorrections(
+					topCorrection.AsSpan(0, required).Clear();
+					hasTopCorrections = false;
+				}
+
+				if (floorHasAnyItems && (maxRedrawW > 0 || maxRedrawH > 0))
+				{
+					hasTopCorrections = CalculateTopCorrections(
 						map, z, things, topCorrection, tileCache,
 						minTx, minTy, stride,
 						maxTx + maxRedrawW,
@@ -118,24 +136,30 @@ internal static class MapFloorDrawer
 						maxTy);
 				}
 
-				// Reusable tile-stack buffer is no longer needed on heap as we stackalloc for each tile.
-				for (var ty = minTy; ty <= maxTy; ty++)
+				if (floorHasAnyTile)
 				{
-					var visualTy = ty - dz;
-					var sy = (visualTy - camYf) * TilePx;
-					if (sy >= winH || sy + TilePx <= 0f)
-						continue;
-
-					for (var tx = minTx; tx <= maxTx; tx++)
+					for (var ty = minTy; ty <= maxTy; ty++)
 					{
-						var visualTx = tx - dz;
-						var sx = (visualTx - camXf) * TilePx;
-						if (sx >= winW || sx + TilePx <= 0f)
+						var visualTy = ty - dz;
+						var sy = (visualTy - camYf) * TilePx;
+						if (sy >= winH || sy + TilePx <= 0f)
 							continue;
 
-						var dest = new Point((int)sx, (int)sy);
-						var idx = (ty - minTy) * stride + (tx - minTx);
-						DrawGround(things, drawer, ref tileCache[idx], dest);
+						var rowBase = (ty - minTy) * stride;
+						for (var tx = minTx; tx <= maxTx; tx++)
+						{
+							var visualTx = tx - dz;
+							var sx = (visualTx - camXf) * TilePx;
+							if (sx >= winW || sx + TilePx <= 0f)
+								continue;
+
+							var idx = rowBase + (tx - minTx);
+							ref var cached = ref tileCache[idx];
+							if (cached.StackCount == 0)
+								continue;
+
+							DrawGround(things, drawer, ref cached, new Point((int)sx, (int)sy));
+						}
 					}
 				}
 
@@ -146,6 +170,7 @@ internal static class MapFloorDrawer
 					if (sy >= winH || sy + TilePx <= 0f)
 						continue;
 
+					var rowBase = (ty - minTy) * stride;
 					for (var tx = minTx; tx <= maxTx; tx++)
 					{
 						var visualTx = tx - dz;
@@ -154,20 +179,30 @@ internal static class MapFloorDrawer
 							continue;
 
 						var dest = new Point((int)sx, (int)sy);
-						var idx = (ty - minTy) * stride + (tx - minTx);
+						var idx = rowBase + (tx - minTx);
 						topDraws[idx] = 0;
+						ref var cached = ref tileCache[idx];
+						if (cached.StackCount == 0)
+						{
+							DrawCreaturesPass(topCorrection, topDraws, idx, new Position(tx, ty, z), dest, drawCreaturesAtTile, 0);
+							continue;
+						}
+
 						var tileElevation = DrawBottom(
-							things, drawer, ref tileCache[idx], tileCache, map, z, dz, topCorrection, topDraws,
+							things, drawer, ref cached, tileCache, map, z, dz, topCorrection, topDraws,
 							minTx, minTy, maxTx, maxTy, stride,
 							tx, ty, visualTx, visualTy, dest, camXf, camYf, winW, winH, drawCreaturesAtTile);
 						DrawCreaturesPass(topCorrection, topDraws, idx, new Position(tx, ty, z), dest, drawCreaturesAtTile, tileElevation);
-						DrawTop(things, drawer, ref tileCache[idx], z, topCorrection, topDraws, minTx, minTy, stride, tx, ty, dest, drawCreaturesAtTile, tileElevation);
+						DrawTop(things, drawer, ref cached, z, topCorrection, topDraws, minTx, minTy, stride, tx, ty, dest, drawCreaturesAtTile, tileElevation);
 					}
 				}
 			}
+
+			if (hasTopCorrections)
+				topCorrection.AsSpan(0, required).Clear();
 	}
 
-	private static void CalculateTopCorrections(
+	private static bool CalculateTopCorrections(
 		NyxGameMap.GameMap map,
 		int z,
 		ThingCatalog things,
@@ -181,6 +216,7 @@ internal static class MapFloorDrawer
 		int cacheMaxTx,
 		int cacheMaxTy)
 	{
+		var any = false;
 		for (var ty = minTy; ty <= maxTy; ty++)
 		{
 			for (var tx = minTx; tx <= maxTx; tx++)
@@ -222,12 +258,16 @@ internal static class MapFloorDrawer
 								continue;
 							var corrIdx = (ny - minTy) * stride + (nx - minTx);
 							if (corrIdx >= 0 && corrIdx < topCorrection.Length)
+							{
 								topCorrection[corrIdx]++;
+								any = true;
+							}
 						}
 					}
 				}
 			}
 		}
+		return any;
 	}
 
 	private static unsafe void DrawGround(

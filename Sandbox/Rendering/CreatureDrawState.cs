@@ -106,7 +106,7 @@ internal sealed class CreatureDrawState
 		var floorOffset = dz * 32f;
 
 		var key = (tilePos.Y << 16) | (tilePos.X & 0xFFFF);
-		if (_npcLookup.TryGetValue(key, out var list) && list.Count > 0)
+		if (_npcLookup.Count > 0 && _npcLookup.TryGetValue(key, out var list) && list.Count > 0)
 		{
 			for (var i = 0; i < list.Count; i++)
 			{
@@ -128,7 +128,7 @@ internal sealed class CreatureDrawState
 			}
 		}
 
-		if (_remotePlayerLookup.TryGetValue(key, out var rList) && rList.Count > 0)
+		if (_remotePlayerLookup.Count > 0 && _remotePlayerLookup.TryGetValue(key, out var rList) && rList.Count > 0)
 		{
 			for (var i = 0; i < rList.Count; i++)
 			{
