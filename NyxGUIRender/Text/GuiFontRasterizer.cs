@@ -238,9 +238,9 @@ internal sealed class GuiFontRasterizer : IDisposable
                 totalAdvance += info.AdvanceX;
         }
 
-        // Return the font's typographic line height (-ascent + descent) rather than
-        // the tight glyph bbox so lowercase strings align with the baseline and caret.
-        var result = ((int)Math.Ceiling(totalAdvance) + 2, _lineHeight);
+        // Return exact ceil(advance) and typographic line height (-ascent + descent)
+        // so centered glyphs (e.g. '+'/'-') and text-box carets don't drift off-center.
+        var result = ((int)Math.Ceiling(totalAdvance), _lineHeight);
         // Dynamic strings (timers, HP, chat) would otherwise grow the cache forever.
         if (_measureCache.Count >= MaxMeasureCacheEntries)
             _measureCache.Clear();
