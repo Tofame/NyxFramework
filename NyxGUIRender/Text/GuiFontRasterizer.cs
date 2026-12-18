@@ -24,6 +24,8 @@ internal sealed class GuiFontRasterizer : IDisposable
     private readonly Dictionary<char, GlyphInfo> _glyphs = new();
     private readonly Dictionary<char, GlyphInfo> _outlinedGlyphs = new();
     private readonly Dictionary<string, (int Width, int Height)> _measureCache = new();
+    private readonly Dictionary<string, (int Width, int Height)>.AlternateLookup<ReadOnlySpan<char>> _measureLookup;
+    private const int MaxMeasureCacheEntries = 4096;
 
     public bool HasFont => _font is not null;
     public int CacheCount => _glyphs.Count + _outlinedGlyphs.Count;
@@ -31,6 +33,7 @@ internal sealed class GuiFontRasterizer : IDisposable
     public GuiFontRasterizer(GL? gl = null)
     {
         _gl = gl;
+        _measureLookup = _measureCache.GetAlternateLookup<ReadOnlySpan<char>>();
         if (gl is not null)
             _atlas = new GuiFontAtlas(gl);
     }
@@ -182,8 +185,8 @@ internal sealed class GuiFontRasterizer : IDisposable
 
     public (int Width, int Height) MeasureLine(ReadOnlySpan<char> text)
     {
-        var key = text.ToString();
-        if (_measureCache.TryGetValue(key, out var cached))
+        // Span lookup: no string allocation per call on the hot (cached) path.
+        if (_measureLookup.TryGetValue(text, out var cached))
             return cached;
 
         float totalAdvance = 0f;
@@ -200,7 +203,10 @@ internal sealed class GuiFontRasterizer : IDisposable
         }
 
         var result = ((int)Math.Ceiling(totalAdvance) + 2, (int)Math.Ceiling(maxHeight) + 2);
-        _measureCache[key] = result;
+        // Dynamic strings (timers, HP, chat) would otherwise grow the cache forever.
+        if (_measureCache.Count >= MaxMeasureCacheEntries)
+            _measureCache.Clear();
+        _measureLookup[text] = result;
         return result;
     }
 

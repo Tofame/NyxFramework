@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using NyxGui;
 using NyxGuiRender.Gl;
 using NyxGuiRender.Text;
@@ -40,6 +41,7 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
     private readonly LinkedList<uint> _spriteCacheLru = new();
     private const int MaxCachedSprites = 512;
     private readonly HashSet<string> _notFound = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string?> _resolvedFontPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<TexturedDraw> _textured = new();
     private GuiTexture? _scratchText;
     private readonly Stack<NyxRect> _clipStack = new();
@@ -125,8 +127,8 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
         _lastEmittedClip = null;
         _lastFrameQuadCount = _textured.Count;
         _batch.Begin(_projection);
-        foreach (var draw in _textured)
-            EmitTextured(draw);
+        foreach (ref readonly var draw in CollectionsMarshal.AsSpan(_textured))
+            EmitTextured(in draw);
         _batch.End();
         _lastFrameGlDraws = _batch.ActualDrawCount;
         _gl.Disable(EnableCap.ScissorTest);
@@ -138,7 +140,11 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
     /// <summary>Pushes a scissor clip rectangle.  Subsequent draws are clipped to the intersection of all active clips.</summary>
     public void PushClip(NyxRect rect)
     {
+        // Inside an already-empty clip everything stays clipped away.
+        var wasEmpty = _clipStack.Count > 0 && _activeClip is null;
         _clipStack.Push(rect);
+        if (wasEmpty)
+            return;
         _activeClip = _activeClip is null ? rect : _activeClip.Value.Intersection(rect);
         if (_activeClip is { Width: <= 0 } or { Height: <= 0 })
             _activeClip = null;
@@ -174,7 +180,7 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
         NyxColor color,
         NyxFontStyle? font = null)
     {
-        if (text.Length == 0)
+        if (text.Length == 0 || (_clipStack.Count > 0 && _activeClip is null))
             return;
 
         var rasterizer = GetRasterizer(font, out var outlined);
@@ -184,9 +190,15 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
         var atlasTex = rasterizer.AtlasTexture;
         if (atlasTex is null) return;
 
-        var inner = rasterizer.MeasureLine(text);
-        var drawW = inner.Width;
-        var drawH = inner.Height;
+        // Only centered/right alignment needs the measured size.
+        var drawW = 0;
+        var drawH = 0;
+        if (align != NyxTextAlign.TopLeft)
+        {
+            var inner = rasterizer.MeasureLine(text);
+            drawW = inner.Width;
+            drawH = inner.Height;
+        }
 
         var px = align switch
         {
@@ -252,7 +264,7 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
 
     public void DrawImage(in NyxImagePaintCommand cmd)
     {
-        if (string.IsNullOrEmpty(cmd.ImageSource))
+        if (string.IsNullOrEmpty(cmd.ImageSource) || (_clipStack.Count > 0 && _activeClip is null))
             return;
 
 
@@ -400,6 +412,8 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
         var y = (int)MathF.Round(dest.Y);
         var w = Math.Max(1, (int)MathF.Round(dest.Width));
         var h = Math.Max(1, (int)MathF.Round(dest.Height));
+        if (IsCulled(x, y, w, h))
+            return;
 
         if (cacheKey > 0)
         {
@@ -476,15 +490,19 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
         if (font is null || font.IsDefault)
             return _fonts;
 
-        var path = font.File ?? _defaultFontPath;
-        if (!string.IsNullOrEmpty(font.File) && _resolveFontPath is not null)
+        var path = _defaultFontPath;
+        if (!string.IsNullOrEmpty(font.File))
         {
-            var resolved = _resolveFontPath(font.File);
-            if (!string.IsNullOrEmpty(resolved))
-                path = resolved;
+            if (!_resolvedFontPaths.TryGetValue(font.File, out path))
+            {
+                path = _resolveFontPath?.Invoke(font.File);
+                if (string.IsNullOrEmpty(path))
+                    path = font.File;
+                _resolvedFontPaths[font.File] = path;
+            }
         }
 
-        if (path is null || !File.Exists(path))
+        if (string.IsNullOrEmpty(path))
             return _fonts;
 
         var sizePt = font.SizePt ?? _defaultSizePt;
@@ -500,6 +518,12 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
         var key = new GuiFontCache.FontCacheKey(path, sizePt, style, harden);
         if (GuiFontCache.TryGet(key, out var cached))
             return cached;
+
+        if (_notFound.Contains(path) || !File.Exists(path))
+        {
+            _notFound.Add(path);
+            return _fonts;
+        }
 
         var rasterizer = new GuiFontRasterizer(_gl);
         if (!rasterizer.TryLoad(path, sizePt, style, hardenPixels: harden))
@@ -531,8 +555,20 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
 
     private void Enqueue(TexturedDraw draw)
     {
+        if (draw.Src is not null
+                ? IsCulled(draw.Dest.X, draw.Dest.Y, draw.Dest.Width, draw.Dest.Height)
+                : IsCulled(draw.X, draw.Y, draw.W, draw.H))
+            return;
         draw.Clip = _activeClip;
         _textured.Add(draw);
+    }
+
+    /// <summary>True when the rect is entirely outside the active clip (or the clip is empty).</summary>
+    private bool IsCulled(float x, float y, int w, int h)
+    {
+        if (_activeClip is not { } c)
+            return _clipStack.Count > 0;
+        return x >= c.X + c.Width || y >= c.Y + c.Height || x + w <= c.X || y + h <= c.Y;
     }
 
     private NyxRect? RecomputeClip()
@@ -549,9 +585,8 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
         {
             _batch.FlushPending();
             _lastEmittedClip = draw.Clip;
+            ApplyScissor(draw.Clip);
         }
-
-        ApplyScissor(draw.Clip);
 
         if (draw.Sprite32Rgba is { } sprite32)
         {

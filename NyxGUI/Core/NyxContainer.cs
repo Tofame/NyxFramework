@@ -1,5 +1,7 @@
 using NyxGui.Definitions;
 
+using System.Buffers;
+
 namespace NyxGui;
 
 /// <summary>
@@ -316,9 +318,19 @@ public class NyxContainer : NyxElement
         if (!Visible) return;
         base.OnMouseMove(x, y);
 
-        var children = _children.ToArray();
-        foreach (var child in children)
-            child.OnMouseMove(x, y);
+        var count = _children.Count;
+        if (count == 0) return;
+        var snapshot = ArrayPool<NyxElement>.Shared.Rent(count);
+        _children.CopyTo(snapshot);
+        try
+        {
+            for (var i = 0; i < count; i++)
+                snapshot[i].OnMouseMove(x, y);
+        }
+        finally
+        {
+            ArrayPool<NyxElement>.Shared.Return(snapshot, clearArray: true);
+        }
     }
 
     public override void OnMouseDown(int x, int y, NyxMouseButton button)
@@ -351,11 +363,22 @@ public class NyxContainer : NyxElement
         if (!Visible) return;
         base.OnMouseUp(x, y, button);
 
-        var children = _children.ToArray();
-        foreach (var child in children)
+        var count = _children.Count;
+        if (count == 0) return;
+        var snapshot = ArrayPool<NyxElement>.Shared.Rent(count);
+        _children.CopyTo(snapshot);
+        try
         {
-            if (child.Enabled && child.Visible)
-                child.OnMouseUp(x, y, button);
+            for (var i = 0; i < count; i++)
+            {
+                var child = snapshot[i];
+                if (child.Enabled && child.Visible)
+                    child.OnMouseUp(x, y, button);
+            }
+        }
+        finally
+        {
+            ArrayPool<NyxElement>.Shared.Return(snapshot, clearArray: true);
         }
     }
 
@@ -407,11 +430,22 @@ public class NyxContainer : NyxElement
             return;
         }
 
-        var children = _children.ToArray();
-        foreach (var child in children)
+        var count = _children.Count;
+        if (count == 0) return;
+        var snapshot = ArrayPool<NyxElement>.Shared.Rent(count);
+        _children.CopyTo(snapshot);
+        try
         {
-            if (child.Enabled && child.Visible)
-                child.OnRightButtonUp(x, y);
+            for (var i = 0; i < count; i++)
+            {
+                var child = snapshot[i];
+                if (child.Enabled && child.Visible)
+                    child.OnRightButtonUp(x, y);
+            }
+        }
+        finally
+        {
+            ArrayPool<NyxElement>.Shared.Return(snapshot, clearArray: true);
         }
     }
 

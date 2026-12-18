@@ -58,11 +58,15 @@ internal sealed class EffectDrawBatch : IDisposable
         GenerateIndices();
     }
 
-    /// <summary>Discards all pending quads without flushing.</summary>
+    /// <summary>Discards all pending quads without flushing.  Groups are pooled across frames.</summary>
     public void Clear()
     {
+        foreach (var group in _activeGroups)
+            group.Quads.Clear();
         _activeGroups.Clear();
-        _groupMap.Clear();
+        // Outline groups are keyed per sprite UV; bound the pool so it cannot grow forever.
+        if (_groupMap.Count > 1024)
+            _groupMap.Clear();
     }
 
     public void AddOutfit(
@@ -115,6 +119,8 @@ internal sealed class EffectDrawBatch : IDisposable
     /// </summary>
     public unsafe void Flush(Matrix4x4 projection, float timeSeconds, ShaderRegistry registry, IReadOnlyList<SpriteAtlas> atlases)
     {
+        // Atlas Bind() does not select a unit; make sure it lands on unit 0 (uTexture).
+        _gl.ActiveTexture(TextureUnit.Texture0);
         foreach (var group in _activeGroups)
         {
             if (group.Quads.Count == 0) continue;
@@ -130,6 +136,7 @@ internal sealed class EffectDrawBatch : IDisposable
             if (shaderEntry.SecondaryTexture is not null)
             {
                 shaderEntry.SecondaryTexture.Bind(TextureUnit.Texture1);
+                _gl.ActiveTexture(TextureUnit.Texture0);
                 shaderEntry.Program.SetUniform("uEffectTexture", 1);
             }
 
@@ -139,7 +146,7 @@ internal sealed class EffectDrawBatch : IDisposable
                 shaderEntry.Program.SetUniform("u_PaletteFromMask", group.PaletteFromMask ? 1f : 0f);
             }
 
-            if (UsesOutlineShader(group.ShaderName))
+            if (group.IsOutline)
             {
                 // Outline shaders need per-quad UV bounds for texel stepping.
                 // Flush one quad at a time so SetOutlineUniforms can target each quad's UV rect.
@@ -158,7 +165,15 @@ internal sealed class EffectDrawBatch : IDisposable
                 _vertexCount = 0;
                 _indexCount = 0;
                 foreach (var q in group.Quads)
+                {
+                    if (_vertexCount > MaxVertices - 4)
+                    {
+                        DrawBuffered();
+                        _vertexCount = 0;
+                        _indexCount = 0;
+                    }
                     AddQuadInternal(q);
+                }
 
                 if (_vertexCount > 0)
                     DrawBuffered();
@@ -170,10 +185,10 @@ internal sealed class EffectDrawBatch : IDisposable
         _activeGroups.Clear();
     }
 
-    /// <summary>Adds one quad to the vertex buffer.  Silently drops if the buffer is full.</summary>
-    private void AddQuadInternal(EffectQuad q)
+    /// <summary>Adds one quad to the vertex buffer.  Caller flushes before the buffer is full.</summary>
+    private void AddQuadInternal(in EffectQuad q)
     {
-        if (_vertexCount >= MaxVertices - 4)
+        if (_vertexCount > MaxVertices - 4)
             return;
 
         float r = q.Tint.R / 255f;
@@ -236,8 +251,9 @@ internal sealed class EffectDrawBatch : IDisposable
     {
         _gl.BindVertexArray(_vao);
         _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _vbo);
+        // Re-specify storage each draw (orphaning) so the upload never stalls on in-flight draws.
         fixed (float* ptr = _vertices)
-            _gl.BufferSubData(BufferTargetARB.ArrayBuffer, 0, (nuint)(_vertexCount * VertexSize), ptr);
+            _gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(_vertexCount * VertexSize), ptr, BufferUsageARB.StreamDraw);
         _gl.DrawElements(PrimitiveType.Triangles, (uint)_indexCount, DrawElementsType.UnsignedInt, null);
     }
 
@@ -353,7 +369,8 @@ internal sealed class EffectDrawBatch : IDisposable
             var feetPacked = (Feet.R << 24) | (Feet.G << 16) | (Feet.B << 8) | Feet.A;
             var h = HashCode.Combine(AtlasId, ShaderName, IsOutfit, PaletteFromMask);
             h = HashCode.Combine(h, headPacked, bodyPacked, legsPacked, feetPacked);
-            return h;
+            // Outline groups differ only by UV; without it every outline key collides.
+            return HashCode.Combine(h, SpriteUv.U1, SpriteUv.V1);
         }
     }
 
@@ -365,11 +382,13 @@ internal sealed class EffectDrawBatch : IDisposable
         public bool PaletteFromMask;
         public Color Head, Body, Legs, Feet;
         public UVRect BaseUvBounds;
+        public readonly bool IsOutline;
         public List<EffectQuad> Quads = new();
 
         public EffectDrawGroup(int atlasId, string shaderName, bool isOutfit,
             Color head, Color body, Color legs, Color feet, UVRect baseUvBounds, bool paletteFromMask)
         {
+            IsOutline = UsesOutlineShader(shaderName);
             AtlasId = atlasId;
             ShaderName = shaderName;
             IsOutfit = isOutfit;

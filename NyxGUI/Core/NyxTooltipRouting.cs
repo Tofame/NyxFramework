@@ -5,6 +5,11 @@ internal static class NyxTooltipRouting
 {
     public static void PaintActiveTooltip(NyxElement scope, INyxGuiPainter painter, NyxGuiTheme theme)
     {
+        // Only the root of a painted tree should resolve and paint the tooltip;
+        // nested containers would otherwise re-walk the subtree and overdraw the same popup.
+        if (scope.Parent is not null)
+            return;
+
         if (FindDeepestHovered(scope) is { } target)
             target.PaintTooltipPopup(painter, theme);
     }

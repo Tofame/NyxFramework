@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using NyxDrawer.Appearance;
 using NyxDrawer.Geometry;
 using NyxRender;
@@ -81,16 +82,7 @@ public sealed class ThingLayerDrawer
 							: _renderer.TryDraw(in r, screenX, screenY);
 
 						if (!success)
-						{
-							Span<byte> fastDecodeBuffer = stackalloc byte[Sprite.Rgba32Length];
-							if (_assets.TryDecodeSpriteById(spriteId, fastDecodeBuffer))
-							{
-								if (fastHasSpriteShader)
-									_renderer.TryDrawSpriteEffect((int)spriteId, fastDecodeBuffer, screenX, screenY, spriteShader!);
-								else
-									_renderer.TryDraw((int)spriteId, fastDecodeBuffer, screenX, screenY);
-							}
-						}
+							DecodeAndDrawSprite(spriteId, screenX, screenY, fastHasSpriteShader, spriteShader);
 					}
 				}
 				return;
@@ -100,7 +92,6 @@ public sealed class ThingLayerDrawer
 				// General fast path for larger objects or multi-layer items (no appearance/legacyColors)
 				ThingDrawGeometry.GetThingSpriteOrigin(thing, frameGroup, anchorX, anchorY, out var fastOriginX, out var fastOriginY);
 				var fastStride = ThingDrawGeometry.GetLayoutStridePx(frameGroup);
-				Span<byte> fastDecodeBuffer = stackalloc byte[Sprite.Rgba32Length];
 
 				var frames = frameGroup.Frames;
 				var f = frames != 0 ? frame % frames : 0u;
@@ -138,13 +129,7 @@ public sealed class ThingLayerDrawer
 							if (success)
 								continue;
 
-							if (!_assets.TryDecodeSpriteById(spriteId, fastDecodeBuffer))
-								continue;
-
-							if (fastHasSpriteShader)
-								_renderer.TryDrawSpriteEffect((int)spriteId, fastDecodeBuffer, screenX, screenY, spriteShader!);
-							else
-								_renderer.TryDraw((int)spriteId, fastDecodeBuffer, screenX, screenY);
+							DecodeAndDrawSprite(spriteId, screenX, screenY, fastHasSpriteShader, spriteShader);
 						}
 					}
 				}
@@ -153,16 +138,15 @@ public sealed class ThingLayerDrawer
 		}
         ThingDrawGeometry.GetThingSpriteOrigin(thing, frameGroup, anchorX, anchorY, out var originX, out var originY);
         var stride = ThingDrawGeometry.GetLayoutStridePx(frameGroup);
-        Span<byte> decodeBuffer = stackalloc byte[Sprite.Rgba32Length];
-        Span<byte> maskDecodeBuffer = stackalloc byte[Sprite.Rgba32Length];
         var colors = appearance?.ToColorLayout() ?? legacyColors;
         var shader = appearance?.EffectiveShader ?? spriteShader ?? "outfit_default";
         var hasMaskLayer = frameGroup.Layers > 1 && appearance is not null;
         var useEffectShader = OutfitShaderUtil.IsEffectShader(shader);
         var useGpuPath = (hasMaskLayer && colors.HasValue) || (appearance is not null && useEffectShader);
         var partColors = colors ?? new OutfitColorLayout(Color.White, Color.White, Color.White, Color.White);
-        var shaderAvailable = _renderer.Shaders.TryGet(shader, out _);
-        var resolvedShader = shaderAvailable ? shader : "outfit_default";
+        var resolvedShader = string.Equals(shader, "outfit_default", StringComparison.Ordinal) || _renderer.Shaders.TryGet(shader, out _)
+            ? shader
+            : "outfit_default";
         var hasSpriteShader = !string.IsNullOrEmpty(spriteShader);
 
         for (var cellY = 0u; cellY < frameGroup.Height; cellY++)
@@ -186,15 +170,7 @@ public sealed class ThingLayerDrawer
 
                     if (maskSpriteId != 0)
                     {
-                        var baseData = _renderer.IsSpriteResident((int)baseSpriteId)
-                            ? ReadOnlySpan<byte>.Empty
-                            : _assets.TryDecodeSpriteById(baseSpriteId, decodeBuffer) ? decodeBuffer : ReadOnlySpan<byte>.Empty;
-                        var maskData = _renderer.IsSpriteResident((int)maskSpriteId)
-                            ? ReadOnlySpan<byte>.Empty
-                            : _assets.TryDecodeSpriteById(maskSpriteId, maskDecodeBuffer) ? maskDecodeBuffer : ReadOnlySpan<byte>.Empty;
-                        _renderer.LoadSpritePair((int)baseSpriteId, baseData, (int)maskSpriteId, maskData);
-
-                        // First attempt: GPU outfit compositing (shader-based palette remapping).
+                        // Hot path: both sprites already resident in the same atlas.
                         if (_renderer.TryDrawOutfitLayers(
                                 (int)baseSpriteId, (int)maskSpriteId, screenX, screenY,
                                 partColors.Head, partColors.Body, partColors.Legs, partColors.Feet,
@@ -203,13 +179,11 @@ public sealed class ThingLayerDrawer
                         {
                             drewColoredBase = true;
                         }
-                        // Fallback: CPU compositing via multiplicative tint on decoded pixels.
-                        else if (hasMaskLayer && colors.HasValue &&
-                                 OutfitColorCompositor.TryComposite(_assets, baseSpriteId, maskSpriteId, colors.Value, decodeBuffer))
+                        else
                         {
-                            var compositeId = OutfitColorCompositor.CompositeSpriteId(baseSpriteId, maskSpriteId);
-                            if (_renderer.TryDraw(compositeId, decodeBuffer, screenX, screenY))
-                                drewColoredBase = true;
+                            drewColoredBase = LoadAndDrawOutfitCold(
+                                baseSpriteId, maskSpriteId, screenX, screenY,
+                                partColors, colors, resolvedShader, hasMaskLayer);
                         }
 
                         // Draw addon layers (layer 2+) on top of the composited base.
@@ -219,7 +193,7 @@ public sealed class ThingLayerDrawer
                             {
                                 if (!frameGroup.TryGetSpriteId(cellX, cellY, layer, patternX, patternY, patternZ, frame, out var addonSpriteId) || addonSpriteId == 0)
                                     continue;
-                                DrawSpriteCell(addonSpriteId, screenX, screenY, decodeBuffer, hasSpriteShader, spriteShader);
+                                DrawSpriteCell(addonSpriteId, screenX, screenY, hasSpriteShader, spriteShader);
                             }
                         }
                     }
@@ -235,7 +209,7 @@ public sealed class ThingLayerDrawer
                 {
                     if (!frameGroup.TryGetSpriteId(cellX, cellY, layer, patternX, patternY, patternZ, frame, out var spriteId) || spriteId == 0)
                         continue;
-                    DrawSpriteCell(spriteId, screenX, screenY, decodeBuffer, hasSpriteShader, spriteShader);
+                    DrawSpriteCell(spriteId, screenX, screenY, hasSpriteShader, spriteShader);
                 }
             }
         }
@@ -245,7 +219,7 @@ public sealed class ThingLayerDrawer
     /// Draws a single sprite cell.  If already in the GPU atlas, uses the resident draw path;
     /// otherwise decodes from the asset bundle, uploads, and draws.
     /// </summary>
-    private void DrawSpriteCell(uint spriteId, float screenX, float screenY, Span<byte> decodeBuffer, bool hasSpriteShader, string? spriteShader)
+    private void DrawSpriteCell(uint spriteId, float screenX, float screenY, bool hasSpriteShader, string? spriteShader)
     {
         var r = Sprite.Resident((int)spriteId);
         var success = hasSpriteShader
@@ -255,11 +229,66 @@ public sealed class ThingLayerDrawer
         if (success)
             return;
 
+        DecodeAndDrawSprite(spriteId, screenX, screenY, hasSpriteShader, spriteShader);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DecodeAndDrawSprite(uint spriteId, float screenX, float screenY, bool hasSpriteShader, string? spriteShader)
+    {
+        Span<byte> decodeBuffer = stackalloc byte[Sprite.Rgba32Length];
         if (!_assets.TryDecodeSpriteById(spriteId, decodeBuffer))
             return;
         if (hasSpriteShader)
             _renderer.TryDrawSpriteEffect((int)spriteId, decodeBuffer, screenX, screenY, spriteShader!);
         else
             _renderer.TryDraw((int)spriteId, decodeBuffer, screenX, screenY);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool LoadAndDrawOutfitCold(
+        uint baseSpriteId,
+        uint maskSpriteId,
+        float screenX,
+        float screenY,
+        OutfitColorLayout partColors,
+        OutfitColorLayout? colors,
+        string resolvedShader,
+        bool hasMaskLayer)
+    {
+        Span<byte> decodeBuffer = stackalloc byte[Sprite.Rgba32Length];
+        Span<byte> maskDecodeBuffer = stackalloc byte[Sprite.Rgba32Length];
+
+        var baseResident = _renderer.IsSpriteResident((int)baseSpriteId);
+        var maskResident = _renderer.IsSpriteResident((int)maskSpriteId);
+        var baseData = baseResident
+            ? ReadOnlySpan<byte>.Empty
+            : _assets.TryDecodeSpriteById(baseSpriteId, decodeBuffer) ? decodeBuffer : ReadOnlySpan<byte>.Empty;
+        // If both are resident, TryDrawOutfitLayers failed (likely cross-atlas); provide mask pixels
+        // so LoadSpritePair can relocate mask into base's atlas in one pass instead of just evicting it.
+        var needMaskPixels = !maskResident || (baseResident && baseSpriteId != maskSpriteId);
+        var maskData = !needMaskPixels
+            ? ReadOnlySpan<byte>.Empty
+            : _assets.TryDecodeSpriteById(maskSpriteId, maskDecodeBuffer) ? maskDecodeBuffer : ReadOnlySpan<byte>.Empty;
+        _renderer.LoadSpritePair((int)baseSpriteId, baseData, (int)maskSpriteId, maskData);
+
+        if (_renderer.TryDrawOutfitLayers(
+                (int)baseSpriteId, (int)maskSpriteId, screenX, screenY,
+                partColors.Head, partColors.Body, partColors.Legs, partColors.Feet,
+                resolvedShader,
+                paletteFromMask: hasMaskLayer))
+        {
+            return true;
+        }
+
+        // Fallback: CPU compositing via multiplicative tint on decoded pixels.
+        if (hasMaskLayer && colors.HasValue &&
+            OutfitColorCompositor.TryComposite(_assets, baseSpriteId, maskSpriteId, colors.Value, decodeBuffer))
+        {
+            var compositeId = OutfitColorCompositor.CompositeSpriteId(baseSpriteId, maskSpriteId);
+            if (_renderer.TryDraw(compositeId, decodeBuffer, screenX, screenY))
+                return true;
+        }
+
+        return false;
     }
 }

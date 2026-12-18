@@ -106,6 +106,9 @@ namespace NyxRender
             A = a;
         }
 
+        /// <summary>RGBA8 packed little-endian (R in the low byte) for normalized ubyte4 vertex attributes.</summary>
+        public uint PackedRgba => (uint)(R | (G << 8) | (B << 16) | (A << 24));
+
         public bool Equals(Color other) => R == other.R && G == other.G && B == other.B && A == other.A;
         public override bool Equals(object? obj) => obj is Color c && Equals(c);
         public override int GetHashCode() => (R << 24) | (G << 16) | (B << 8) | A;

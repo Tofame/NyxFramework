@@ -5,15 +5,15 @@ namespace NyxGuiRender.Gl;
 
 /// <summary>
 /// Compiles and wraps the NyxGUIRender GLSL shader (textured quad with projection).
-/// Uniform locations for <c>uProjection</c> and <c>uTexture</c> are cached at construction
-/// time and reused for all draw calls.
+/// The fragment stage samples one of <see cref="GuiSpriteBatch.MaxSlots"/> texture units chosen
+/// per-vertex (flat <c>Slot</c>), so mixed textures batch into one draw.  Sampler units are fixed
+/// at construction; only <c>uProjection</c> changes per frame.
 /// </summary>
 internal sealed class GuiShader : IDisposable
 {
     private readonly GL _gl;
     private readonly uint _handle;
     private int _projectionLoc = -1;
-    private int _textureLoc    = -1;
 
     public GuiShader(GL gl)
     {
@@ -24,28 +24,44 @@ internal sealed class GuiShader : IDisposable
             layout (location = 0) in vec2 aPosition;
             layout (location = 1) in vec2 aTexCoord;
             layout (location = 2) in vec4 aColor;
+            layout (location = 3) in uint aSlot;
             uniform mat4 uProjection;
             out vec2 TexCoord;
             out vec4 Color;
+            flat out uint Slot;
             void main() {
                 gl_Position = uProjection * vec4(aPosition, 0.0, 1.0);
                 TexCoord = aTexCoord;
                 Color = aColor;
+                Slot = aSlot;
             }
             """,
-            """
-            #version 330 core
-            in vec2 TexCoord;
-            in vec4 Color;
-            out vec4 FragColor;
-            uniform sampler2D uTexture;
-            void main() {
-                FragColor = texture(uTexture, TexCoord) * Color;
-            }
-            """);
+            BuildFragment(GuiSpriteBatch.MaxSlots));
 
         _projectionLoc = _gl.GetUniformLocation(_handle, "uProjection");
-        _textureLoc    = _gl.GetUniformLocation(_handle, "uTexture");
+        _gl.UseProgram(_handle);
+        for (var i = 0; i < GuiSpriteBatch.MaxSlots; i++)
+        {
+            var loc = _gl.GetUniformLocation(_handle, $"uTextures[{i}]");
+            if (loc >= 0)
+                _gl.Uniform1(loc, i);
+        }
+    }
+
+    /// <summary>
+    /// Switch with constant indices: indexing a sampler array with a non-uniform value is
+    /// undefined in GLSL 3.30.  <c>textureLod</c> avoids implicit derivatives in divergent flow.
+    /// </summary>
+    private static string BuildFragment(int slots)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append("#version 330 core\nin vec2 TexCoord;\nin vec4 Color;\nflat in uint Slot;\nout vec4 FragColor;\n");
+        sb.Append("uniform sampler2D uTextures[").Append(slots).Append("];\n");
+        sb.Append("void main() {\n    vec4 t;\n    switch (int(Slot)) {\n");
+        for (var i = 1; i < slots; i++)
+            sb.Append("        case ").Append(i).Append(": t = textureLod(uTextures[").Append(i).Append("], TexCoord, 0.0); break;\n");
+        sb.Append("        default: t = textureLod(uTextures[0], TexCoord, 0.0); break;\n    }\n    FragColor = t * Color;\n}\n");
+        return sb.ToString();
     }
 
     public void Use() => _gl.UseProgram(_handle);
@@ -57,12 +73,6 @@ internal sealed class GuiShader : IDisposable
         {
             _gl.UniformMatrix4(_projectionLoc, 1, false, (float*)&matrix);
         }
-    }
-
-    public void SetTextureUnit(int unit)
-    {
-        if (_textureLoc != -1)
-            _gl.Uniform1(_textureLoc, unit);
     }
 
     public void Dispose()

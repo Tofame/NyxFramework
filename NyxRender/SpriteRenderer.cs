@@ -333,6 +333,8 @@ public sealed class SpriteRenderer : IDisposable
         if (!_inFrame)
             throw new InvalidOperationException("Not in frame.");
 
+        // Other renderers (GUI, effect secondary textures) may leave another unit active.
+        _gl.ActiveTexture(TextureUnit.Texture0);
         var si = 0;
         var ei = 0;
         foreach (var run in CollectionsMarshal.AsSpan(_runs))
@@ -356,7 +358,10 @@ public sealed class SpriteRenderer : IDisposable
 	public bool IsSpriteResident(int spriteId)
 	{
 		var arr = _isSpriteResident;
-		return (uint)spriteId < (uint)arr.Length && arr[spriteId];
+		if ((uint)spriteId < (uint)arr.Length)
+			return arr[spriteId];
+		// Negative ids (CPU-composited outfits) are not tracked in the flag array.
+		return spriteId < 0 && _sprites.ContainsKey(spriteId);
 	}
 
     /// <summary>Returns resident-sprite and atlas statistics for diagnostics.</summary>
@@ -484,9 +489,12 @@ public sealed class SpriteRenderer : IDisposable
                 };
                 _sprites[spriteId] = loc;
                 _lru.Add(spriteId);
-				if (spriteId >= _isSpriteResident.Length)
-					Array.Resize(ref _isSpriteResident, Math.Max(spriteId + 1, _isSpriteResident.Length * 2));
-				_isSpriteResident[spriteId] = true;
+				if (spriteId >= 0)
+				{
+					if (spriteId >= _isSpriteResident.Length)
+						Array.Resize(ref _isSpriteResident, Math.Max(spriteId + 1, _isSpriteResident.Length * 2));
+					_isSpriteResident[spriteId] = true;
+				}
                 return true;
             }
             catch (InvalidOperationException)
@@ -553,6 +561,8 @@ public sealed class SpriteRenderer : IDisposable
     {
         if (!_sprites.Remove(spriteId, out var loc))
             return;
+        if ((uint)spriteId < (uint)_isSpriteResident.Length)
+            _isSpriteResident[spriteId] = false;
         if ((uint)loc.AtlasId < (uint)_atlases.Count)
             _atlases[loc.AtlasId].FreeSlot(loc.GridPosition);
         _lru.Remove(spriteId);
@@ -631,6 +641,31 @@ public sealed class SpriteRenderer : IDisposable
         if (count <= 0) return;
         var end = start + count;
         var ops = CollectionsMarshal.AsSpan(_spriteOps);
+
+        if (_atlases.Count <= SpriteBatch.MaxSlots)
+        {
+            // Every atlas gets its own texture unit, so the whole run is one draw call
+            // regardless of how draws interleave atlases.  Rebound per run because effect
+            // runs rebind units 0/1.
+            for (var a = 0; a < _atlases.Count; a++)
+            {
+                _gl.ActiveTexture(TextureUnit.Texture0 + a);
+                _atlases[a].Bind();
+            }
+            _gl.ActiveTexture(TextureUnit.Texture0);
+
+            _spriteBatch.Begin(_projectionMatrix);
+            for (var i = start; i < end; i++)
+            {
+                ref var op = ref ops[i];
+                _spriteBatch.DrawSprite(op.X, op.Y, op.UvRect, op.Color, op.AtlasId);
+            }
+            _spriteBatch.End();
+            index = end;
+            return;
+        }
+
+        // More atlases than texture units: fall back to one atlas on unit 0 per sub-batch.
         var atlasId = ops[start].AtlasId;
         _atlases[atlasId].Bind();
         _spriteBatch.Begin(_projectionMatrix);
@@ -640,13 +675,12 @@ public sealed class SpriteRenderer : IDisposable
             ref var op = ref ops[i];
             if (op.AtlasId != atlasId)
             {
-                _spriteBatch.End();
+                _spriteBatch.FlushPending();
                 atlasId = op.AtlasId;
                 _atlases[atlasId].Bind();
-                _spriteBatch.Begin(_projectionMatrix);
             }
 
-            _spriteBatch.DrawSprite(op.X, op.Y, op.UvRect, op.Color);
+            _spriteBatch.DrawSprite(op.X, op.Y, op.UvRect, op.Color, 0);
         }
 
         _spriteBatch.End();
@@ -663,9 +697,10 @@ public sealed class SpriteRenderer : IDisposable
         if (count <= 0) return;
         var end = start + count;
         _effectBatch.Clear();
+        var effectOps = CollectionsMarshal.AsSpan(_effectOps);
         for (var i = start; i < end; i++)
         {
-            var op = _effectOps[i];
+            ref var op = ref effectOps[i];
             if (op.HasMaskUv)
             {
                 _effectBatch.AddOutfit(
