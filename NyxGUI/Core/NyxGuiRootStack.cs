@@ -32,6 +32,7 @@ namespace NyxGui;
 public sealed class NyxGuiRootStack
 {
     private readonly List<Layer> _layers = new();
+    private readonly Dictionary<int, NyxElement> _touchCaptures = new();
     private NyxElement? _capture;
     private NyxElement? _hoveredRoot;
     private bool _prevLeftPressed;
@@ -46,6 +47,31 @@ public sealed class NyxGuiRootStack
 
     /// <summary>App-wide keyboard focus for this stack (one widget at a time).</summary>
     public NyxGuiFocus Focus { get; } = new();
+
+    /// <summary>Current display metrics (DPI scale, safe-area insets, touch mode, orientation).</summary>
+    public NyxDisplayMetrics DisplayMetrics { get; private set; } = NyxDisplayMetrics.DesktopDefault;
+
+    /// <summary>Updates display metrics and notifies any <see cref="NyxSafeAreaContainer"/> roots.</summary>
+    public void UpdateDisplayMetrics(NyxDisplayMetrics metrics)
+    {
+        if (DisplayMetrics.Equals(metrics))
+            return;
+        DisplayMetrics = metrics;
+        for (var i = 0; i < _layers.Count; i++)
+            PropagateDisplayMetrics(_layers[i].Root, metrics);
+    }
+
+    private static void PropagateDisplayMetrics(NyxElement element, NyxDisplayMetrics metrics)
+    {
+        if (element is NyxSafeAreaContainer safe)
+            safe.ApplyDisplayMetrics(metrics);
+
+        if (element is NyxContainer container)
+        {
+            for (var i = 0; i < container.Children.Count; i++)
+                PropagateDisplayMetrics(container.Children[i], metrics);
+        }
+    }
 
     /// <summary>Registers a root. Later adds are painted/input-tested above earlier adds unless reordered.</summary>
     public void Add(NyxElement root, Func<bool>? isVisible = null, bool isModal = false)
@@ -158,6 +184,78 @@ public sealed class NyxGuiRootStack
         // Pass an off-screen point so children clear PointerInside / tooltip timers and raise MouseLeave.
         _hoveredRoot?.OnMouseMove(int.MinValue / 2, int.MinValue / 2);
         _hoveredRoot = next;
+    }
+
+    /// <summary>True when <paramref name="pointerId"/> is currently captured by a UI widget.</summary>
+    public bool IsTouchCaptured(int pointerId) => _touchCaptures.ContainsKey(pointerId);
+
+    /// <summary>
+    /// Processes multi-touch input across all roots with independent per-finger capture.
+    /// Allows simultaneous controls (e.g. left thumb on <see cref="NyxVirtualJoystick"/> while
+    /// right thumb taps <see cref="NyxTouchButton"/>). Returns true if any touch hit or was captured by UI.
+    /// </summary>
+    public bool ProcessTouch(ReadOnlySpan<NyxTouchPoint> touches)
+    {
+        var anyConsumed = false;
+        for (var i = 0; i < touches.Length; i++)
+        {
+            var t = touches[i];
+            switch (t.Phase)
+            {
+                case NyxTouchPhase.Began:
+                {
+                    var hit = FindDeepestHit(t.X, t.Y);
+                    if (hit is not null)
+                    {
+                        if (hit.Focusable)
+                            Focus.SetFocus(hit);
+                        else if (Focus.FocusedElement is not null)
+                            Focus.Clear();
+
+                        _touchCaptures[t.PointerId] = hit;
+                        hit.OnTouchDown(t.PointerId, t.X, t.Y);
+                        anyConsumed = true;
+                    }
+                    else if (Focus.FocusedElement is not null)
+                    {
+                        Focus.Clear();
+                    }
+                    break;
+                }
+
+                case NyxTouchPhase.Moved:
+                {
+                    if (_touchCaptures.TryGetValue(t.PointerId, out var target))
+                    {
+                        target.OnTouchMove(t.PointerId, t.X, t.Y);
+                        anyConsumed = true;
+                    }
+                    break;
+                }
+
+                case NyxTouchPhase.Ended:
+                {
+                    if (_touchCaptures.Remove(t.PointerId, out var target))
+                    {
+                        target.OnTouchUp(t.PointerId, t.X, t.Y);
+                        anyConsumed = true;
+                    }
+                    break;
+                }
+
+                case NyxTouchPhase.Cancelled:
+                {
+                    if (_touchCaptures.Remove(t.PointerId, out var target))
+                    {
+                        target.OnTouchCancel(t.PointerId);
+                        anyConsumed = true;
+                    }
+                    break;
+                }
+            }
+        }
+
+        return anyConsumed;
     }
 
     /// <summary>True when an editable text entry has keyboard focus.</summary>

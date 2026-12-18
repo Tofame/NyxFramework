@@ -101,6 +101,7 @@ internal sealed class GuiShader : IDisposable
 
     private uint Compile(ShaderType type, string source)
     {
+        source = AdaptForContext(source);
         var shader = _gl.CreateShader(type);
         _gl.ShaderSource(shader, source);
         _gl.CompileShader(shader);
@@ -108,5 +109,25 @@ internal sealed class GuiShader : IDisposable
         if (ok == 0)
             throw new InvalidOperationException($"GUI shader compile failed: {_gl.GetShaderInfoLog(shader)}");
         return shader;
+    }
+
+    private string AdaptForContext(string source)
+    {
+        var version = _gl.GetStringS(StringName.Version);
+        if (string.IsNullOrEmpty(version) || !version.Contains("OpenGL ES", StringComparison.OrdinalIgnoreCase))
+            return source;
+
+        var trimmed = source.TrimStart();
+        if (trimmed.StartsWith("#version 300 es", StringComparison.Ordinal))
+            return source;
+
+        if (trimmed.StartsWith("#version 330", StringComparison.Ordinal))
+        {
+            var nl = trimmed.IndexOf('\n');
+            var body = nl >= 0 ? trimmed[(nl + 1)..] : string.Empty;
+            return "#version 300 es\nprecision highp float;\nprecision highp int;\n" + body;
+        }
+
+        return "#version 300 es\nprecision highp float;\nprecision highp int;\n" + source;
     }
 }

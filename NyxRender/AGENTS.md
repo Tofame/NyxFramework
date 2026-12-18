@@ -7,6 +7,7 @@ This project is the GPU sprite rendering engine based on Silk.NET OpenGL.
 - **SpriteRenderer**: Batches drawing commands and compiles them into a unified rendering pipeline. Manages active OpenGL textures and shaders.
 - **LRU Sprite Cache**: Keeps frequently used sprites in VRAM using a least-recently-used paging and caching strategy, avoiding reloading textures every frame.
 - **Multi-Atlas Batching**: `SpriteBatch` samples up to 16 bound atlas texture units in a single draw call with packed RGBA8 vertices (24 bytes) and per-flush VBO orphaning. `EffectDrawBatch` pools outfit/effect draw groups across frames.
+- **OpenGL ES 3.0 Support**: `Shader` automatically detects OpenGL ES contexts at runtime and rewrites `#version 330 core` shaders to `#version 300 es` with `precision highp float/int` for Android/iOS.
 
 ## Key APIs & Models
 

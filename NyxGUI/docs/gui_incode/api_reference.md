@@ -333,6 +333,56 @@ Tabbed container with a top tab strip, active accent indicator, and switchable p
 - **Events**:
   - `event EventHandler<NyxTabChangedEventArgs>? SelectedTabChanged`: Fires when the active tab changes.
 
+---
+
+### `NyxSafeAreaContainer` (inherits from `NyxContainer`)
+Responsive container that insets arranged children by `NyxDisplayMetrics.SafeArea`.
+- **Properties**:
+  - `DisplayMetrics` (`NyxDisplayMetrics`): Current display metrics.
+  - `SafeBounds` (`NyxRect`): Inner rectangle inset by safe area.
+- **Methods**:
+  - `void ApplyDisplayMetrics(NyxDisplayMetrics metrics)`: Updates metrics and invalidates layout.
+- **Events**:
+  - `event EventHandler<NyxScreenOrientation>? OrientationChanged`: Fires when portrait/landscape flips.
+
+---
+
+### `NyxVirtualJoystick`
+Multi-touch (and desktop mouse) virtual thumbstick with analog and 4/8-way directional output.
+- **Properties**:
+  - `Floating` (`bool`): Re-centers stick to initial touch point.
+  - `Deadzone` (`float`): Inner deadzone in `[0, 0.9]`. Default: `0.15`.
+  - `FourWayOnly` (`bool`): Restricts `Direction` to 4 cardinal directions.
+  - `AxisX` / `AxisY` / `Magnitude` (`float`): Normalized stick state.
+  - `Direction` (`NyxDirection8`): Quantized direction.
+  - `IsActive` (`bool`): True while held.
+- **Events**:
+  - `event EventHandler<NyxJoystickEventArgs>? AxisChanged`: Fires when axis or direction changes.
+
+---
+
+### `NyxTouchButton`
+Circular or pill mobile action button with independent multi-touch capture and cooldown overlay.
+- **Properties**:
+  - `Label` / `SubLabel` (`string`): Primary and secondary labels.
+  - `IsPrimary` (`bool`): Accent CTA style.
+  - `Circular` (`bool`): Circular vs rounded-rect shape. Default: `true`.
+  - `CooldownProgress` (`float`): Cooldown overlay fraction in `[0, 1]`.
+  - `IsPressed` (`bool`): True while pressed by touch or mouse.
+- **Events**:
+  - `Pressed`, `Released`, `Click`.
+
+---
+
+### `NyxDPad`
+Multi-touch 4-way / 8-way directional pad.
+- **Properties**:
+  - `AllowDiagonals` (`bool`): Enables diagonal directions. Default: `true`.
+  - `Direction` (`NyxDirection8`): Active direction.
+  - `IsActive` (`bool`): True while held.
+- **Events**:
+  - `event EventHandler<NyxDPadEventArgs>? DirectionChanged`: Fires when direction changes.
+
 ## 6. Layout Strategy Classes (`NyxLayout`)
 
 Base abstract class for all layout strategies, delegating the measurement and arrangement steps of containers.

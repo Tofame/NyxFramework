@@ -62,6 +62,10 @@ public sealed class NyxFileDialogOptions
 public static class NyxFileDialog
 {
 	/// <summary>
+	/// <summary>Optional mobile/custom host file picker handler (Android SAF / iOS UIDocumentPicker).</summary>
+	public static Func<NyxFileDialogMode, NyxFileDialogOptions, Task<string?>>? CustomShowAsync { get; set; }
+
+	/// <summary>
 	/// Opens an Open or Save file dialog asynchronously.
 	/// Returns the chosen path, or <c>null</c> if the user cancelled or an error occurred.
 	/// </summary>
@@ -70,6 +74,11 @@ public static class NyxFileDialog
 		NyxFileDialogOptions? options = null)
 	{
 		options ??= new NyxFileDialogOptions();
+
+		if (CustomShowAsync is not null)
+			return CustomShowAsync(mode, options);
+		if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
+			return Task.FromResult<string?>(null);
 
 		if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
 			return ShowWindowsAsync(mode, options);

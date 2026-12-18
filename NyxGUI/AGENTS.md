@@ -9,6 +9,7 @@ This project is a standalone, decoupled widget tree and layout system (decoupled
 - **Layout & Anchoring**: Anchors use absolute screen coordinates, resolved in correct topological order when using sibling constraints.
 - **Modern Theme & Primitives**: `NyxGuiTheme` defines dark-slate surface/accent/semantic colors and radius tokens; `INyxGuiPainter` exposes default-implemented `FillRoundedRect`, `DrawRoundedRect`, `FillRectGradient`, `DrawShadow`, and `DrawCheckmark` primitives.
 - **Modal Focus Isolation**: Register modal popups via `NyxGuiRootStack.Add(root, isVisible, isModal: true)`. While visible, `HasActiveModal` and `CapturesGlobalShortcuts()` return `true` so host shortcuts, chat toggles, and game movement are blocked.
+- **Mobile & Multi-Touch**: `NyxGuiRootStack.ProcessTouch(ReadOnlySpan<NyxTouchPoint>)` routes simultaneous multi-finger input with per-pointer capture (`OnTouchDown`/`Move`/`Up`/`Cancel` on `NyxElement`, bridging to mouse handlers by default). `NyxDisplayMetrics` (with Flutter-style `NyxBreakpoint` Compact/Medium/Expanded) + `NyxSafeAreaContainer` + `NyxMobileHost`/`INyxMobilePlatform` handle DPI scaling, safe-area insets, soft keyboards, and orientation; mobile controls include `NyxVirtualJoystick`, `NyxTouchButton`, `NyxDPad`, `NyxScaffold`, `NyxBottomNavBar`, and `NyxSnackbar`. `NyxClipboard` and `NyxFileDialog` guard Android/iOS and expose host hooks (`CustomSetText`/`CustomGetText`, `CustomShowAsync`).
 
 ## Key Conventions & Guidelines
 

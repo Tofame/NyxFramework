@@ -282,3 +282,62 @@ Visual scroll bar control.
 * **Properties**:
   * `orientation` (string): Sets the scrolling axis direction (`vertical` or `horizontal`). Only needed if using type `ScrollBar`.
   * `step` (int): Scroll speed/step increment in pixels.
+
+---
+
+## 5. Mobile & Touch Widgets
+
+### `SafeAreaContainer`
+A responsive container that automatically insets its children by `NyxDisplayMetrics.SafeArea` (notches, camera cutouts, gesture bars).
+* **Markup Type**: `SafeAreaContainer` or `SafeArea`
+
+---
+
+### `VirtualJoystick`
+A multi-touch virtual thumbstick with analog `(AxisX, AxisY)` and quantized 4/8-way directional output.
+* **Markup Type**: `VirtualJoystick` or `Joystick`
+* **Properties**:
+  * `floating` (bool): Re-centers the joystick to the initial touch point inside bounds. Default: `false`.
+  * `deadzone` (float): Inner deadzone radius in `[0, 0.9]`. Default: `0.15`.
+  * `four_way_only` (bool): Quantizes `Direction` to 4 cardinal directions instead of 8. Default: `false`.
+
+---
+
+### `TouchButton`
+A circular or pill mobile action button with independent multi-touch capture and optional cooldown overlay.
+* **Markup Type**: `TouchButton` or `ActionButton`
+* **Properties**:
+  * `label` / `text` (string): Primary button label.
+  * `sub_label` (string): Optional secondary label (e.g. cooldown or cost).
+  * `primary` (bool): Uses the theme's accent CTA styling. Default: `false`.
+  * `circular` (bool): Renders as a full circle/pill. Default: `true`.
+
+---
+
+### `DPad`
+A 4-way or 8-way directional pad supporting multi-touch thumb sliding.
+* **Markup Type**: `DPad`
+* **Properties**:
+  * `allow_diagonals` (bool): Enables diagonal directions (`NorthEast`, etc.). Default: `true`.
+
+---
+
+### `Scaffold`
+Flutter-style page layout container with optional AppBar, safe-area Body, `BottomNavBar`, and floating action button.
+* **Markup Type**: `Scaffold`
+* **Properties**:
+  * `title` (string): Optional AppBar title.
+  * `app_bar_height` (int): Top AppBar height in pixels. Default: `48`.
+  * `bottom_bar_height` (int): Bottom nav bar height in pixels. Default: `56`.
+
+---
+
+### `BottomNavBar`
+Material 3 / Flutter-style bottom navigation bar with active pill indicator and optional item badges.
+* **Markup Type**: `BottomNavBar` or `BottomNav`
+
+---
+
+### `Snackbar`
+Floating toast/snackbar notification with optional action button and auto-dismiss timer.
+* **Markup Type**: `Snackbar`

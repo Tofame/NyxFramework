@@ -118,6 +118,15 @@ internal sealed class Player : ICreature
 		if (dx == 0 && dy == 0)
 			return;
 
+		TryStep(dx, dy, map);
+	}
+
+	/// <summary>Starts a single tile step in (dx, dy) if not already walking.</summary>
+	public void TryStep(int dx, int dy, NyxGameMap.GameMap map)
+	{
+		if (_walking || (dx == 0 && dy == 0))
+			return;
+
 		if (Math.Abs(dx) > Math.Abs(dy))
 			Direction = dx < 0 ? (int)CreatureDirection.West : (int)CreatureDirection.East;
 		else

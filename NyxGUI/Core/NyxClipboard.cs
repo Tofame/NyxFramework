@@ -2,8 +2,22 @@ namespace NyxGui;
 
 public static class NyxClipboard
 {
+	/// <summary>Optional mobile/custom host clipboard setter (e.g. Android ClipboardManager / iOS UIPasteboard).</summary>
+	public static Action<string>? CustomSetText { get; set; }
+
+	/// <summary>Optional mobile/custom host clipboard getter.</summary>
+	public static Func<string>? CustomGetText { get; set; }
+
 	public static void SetText(string text)
 	{
+		if (CustomSetText is not null)
+		{
+			CustomSetText(text);
+			return;
+		}
+		if (System.OperatingSystem.IsAndroid() || System.OperatingSystem.IsIOS())
+			return;
+
 		if (System.OperatingSystem.IsWindows())
 		{
 			SetWindowsClipboardText(text);
@@ -20,6 +34,11 @@ public static class NyxClipboard
 
 	public static string GetText()
 	{
+		if (CustomGetText is not null)
+			return CustomGetText() ?? string.Empty;
+		if (System.OperatingSystem.IsAndroid() || System.OperatingSystem.IsIOS())
+			return string.Empty;
+
 		if (System.OperatingSystem.IsWindows())
 		{
 			return GetWindowsClipboardText();

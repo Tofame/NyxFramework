@@ -56,6 +56,7 @@ namespace NyxRender
 
         private uint CompileShader(string source, ShaderType type)
         {
+            source = AdaptShaderForContext(source);
             uint shader = _gl.CreateShader(type);
             _gl.ShaderSource(shader, source);
             _gl.CompileShader(shader);
@@ -68,6 +69,30 @@ namespace NyxRender
             }
 
             return shader;
+        }
+
+        /// <summary>
+        /// Rewrites desktop GLSL 330 core headers to GLSL ES 300 es + precision qualifiers
+        /// when running under an OpenGL ES context (Android / iOS).
+        /// </summary>
+        private string AdaptShaderForContext(string source)
+        {
+            var version = _gl.GetStringS(StringName.Version);
+            if (string.IsNullOrEmpty(version) || !version.Contains("OpenGL ES", StringComparison.OrdinalIgnoreCase))
+                return source;
+
+            var trimmed = source.TrimStart();
+            if (trimmed.StartsWith("#version 300 es", StringComparison.Ordinal))
+                return source;
+
+            if (trimmed.StartsWith("#version 330", StringComparison.Ordinal))
+            {
+                var nl = trimmed.IndexOf('\n');
+                var body = nl >= 0 ? trimmed[(nl + 1)..] : string.Empty;
+                return "#version 300 es\nprecision highp float;\nprecision highp int;\n" + body;
+            }
+
+            return "#version 300 es\nprecision highp float;\nprecision highp int;\n" + source;
         }
 
         /// <summary>

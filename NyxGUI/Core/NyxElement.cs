@@ -443,6 +443,41 @@ public abstract class NyxElement
         }
     }
 
+    // ── Multi-Touch Input ─────────────────────────────────────────────
+
+    /// <summary>
+    /// Called when a touch finger presses down on this element.
+    /// Defaults to forwarding to single-pointer mouse handlers so existing desktop widgets work on touch.
+    /// Multi-touch widgets (e.g. <see cref="NyxVirtualJoystick"/>, <see cref="NyxTouchButton"/>) override these directly.
+    /// </summary>
+    public virtual void OnTouchDown(int pointerId, int x, int y)
+    {
+        OnMouseMove(x, y);
+        OnMouseDown(x, y, NyxMouseButton.Left);
+    }
+
+    /// <summary>Called when a captured touch finger moves.</summary>
+    public virtual void OnTouchMove(int pointerId, int x, int y)
+    {
+        OnMouseMove(x, y);
+    }
+
+    /// <summary>Called when a captured touch finger lifts.</summary>
+    public virtual void OnTouchUp(int pointerId, int x, int y)
+    {
+        OnMouseMove(x, y);
+        OnMouseUp(x, y, NyxMouseButton.Left);
+        // Touch has no persistent cursor hover after lift.
+        OnMouseMove(int.MinValue / 2, int.MinValue / 2);
+    }
+
+    /// <summary>Called when the OS cancels an active touch (e.g. incoming call or system gesture).</summary>
+    public virtual void OnTouchCancel(int pointerId)
+    {
+        PointerPressed = false;
+        OnMouseMove(int.MinValue / 2, int.MinValue / 2);
+    }
+
     // ── Lifecycle ─────────────────────────────────────────────────────
 
     /// <summary>Called when the widget is added to a tree. Parent is set.</summary>

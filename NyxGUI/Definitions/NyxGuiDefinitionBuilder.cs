@@ -253,6 +253,13 @@ public static class NyxGuiDefinitionBuilder
             "badge" => CreateBadge(table, bounds),
             "card" => CreateCard(table, bounds),
             "tabcontrol" or "tabs" => CreateTabControl(table, bounds),
+            "safearea" or "safeareacontainer" => new NyxSafeAreaContainer(bounds),
+            "virtualjoystick" or "joystick" => CreateVirtualJoystick(table, bounds),
+            "touchbutton" or "actionbutton" => CreateTouchButton(table, bounds),
+            "dpad" => CreateDPad(table, bounds),
+            "scaffold" => CreateScaffold(table, bounds),
+            "bottomnavbar" or "bottomnav" => new NyxBottomNavBar { Bounds = bounds },
+            "snackbar" => new NyxSnackbar { Bounds = bounds },
             _ => throw new InvalidDataException($"Unknown widget type \"{typeName}\"."),
         };
     }
@@ -328,6 +335,53 @@ public static class NyxGuiDefinitionBuilder
         if (NyxGuiDefinitionProperties.TryGetInt(table, "tab_height", out var th))
             tabs.TabHeight = th;
         return tabs;
+    }
+
+    private static NyxVirtualJoystick CreateVirtualJoystick(NyxGuiPropertyBag table, NyxRect bounds)
+    {
+        var stick = new NyxVirtualJoystick { Bounds = bounds };
+        if (NyxGuiDefinitionProperties.TryGetBool(table, "floating", out var f))
+            stick.Floating = f;
+        if (NyxGuiDefinitionProperties.TryGetFloat(table, "deadzone", out var dz))
+            stick.Deadzone = dz;
+        if (NyxGuiDefinitionProperties.TryGetBool(table, "four_way_only", out var fw))
+            stick.FourWayOnly = fw;
+        return stick;
+    }
+
+    private static NyxTouchButton CreateTouchButton(NyxGuiPropertyBag table, NyxRect bounds)
+    {
+        var btn = new NyxTouchButton { Bounds = bounds };
+        if (NyxGuiDefinitionProperties.TryGetString(table, "label", out var l) ||
+            NyxGuiDefinitionProperties.TryGetString(table, "text", out l))
+            btn.Label = l;
+        if (NyxGuiDefinitionProperties.TryGetString(table, "sub_label", out var sl))
+            btn.SubLabel = sl;
+        if (NyxGuiDefinitionProperties.TryGetBool(table, "primary", out var p))
+            btn.IsPrimary = p;
+        if (NyxGuiDefinitionProperties.TryGetBool(table, "circular", out var c))
+            btn.Circular = c;
+        return btn;
+    }
+
+    private static NyxDPad CreateDPad(NyxGuiPropertyBag table, NyxRect bounds)
+    {
+        var dpad = new NyxDPad { Bounds = bounds };
+        if (NyxGuiDefinitionProperties.TryGetBool(table, "allow_diagonals", out var diag))
+            dpad.AllowDiagonals = diag;
+        return dpad;
+    }
+
+    private static NyxScaffold CreateScaffold(NyxGuiPropertyBag table, NyxRect bounds)
+    {
+        var scaffold = new NyxScaffold(bounds);
+        if (NyxGuiDefinitionProperties.TryGetString(table, "title", out var title))
+            scaffold.Title = title;
+        if (NyxGuiDefinitionProperties.TryGetInt(table, "app_bar_height", out var abh))
+            scaffold.AppBarHeight = abh;
+        if (NyxGuiDefinitionProperties.TryGetInt(table, "bottom_bar_height", out var bbh))
+            scaffold.BottomBarHeight = bbh;
+        return scaffold;
     }
 
 	private static NyxElement CreateDockPanel(NyxGuiPropertyBag table, NyxRect bounds)
