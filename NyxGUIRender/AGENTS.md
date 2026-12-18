@@ -4,10 +4,11 @@ This project provides the OpenGL painting implementation for the `NyxGUI` framew
 
 ## Architecture & Responsibilities
 
-- **INyxGuiPainter**: Implements the widget rendering contract via OpenGL commands.
-- **Batched Quads**: Gathers UI geometry and flushes quad batches to minimize draw state switches.
-- **TTF Rendering**: Renders TrueType font glyphs dynamically via `SkiaSharp`.
-- **9-Slice Styling**: Draws stretchable UI panels using 9-slice borders.
+- **INyxGuiPainter**: Implements the widget rendering contract via OpenGL commands, including anti-aliased rounded rects, vertical gradients, soft drop shadows, and checkmarks.
+- **Batched Quads**: `GuiSpriteBatch` batches up to 16 distinct textures per draw call with packed RGBA8 vertices (24 bytes) and per-flush VBO orphaning.
+- **Procedural Shape Cache**: `GuiShapeCache` rasterizes and caches small anti-aliased white Skia 9-slice masks (rounded fills, borders, shadows, checkmarks) batched through `NineSlice.DrawStretched`.
+- **TTF Rendering**: Renders TrueType font glyphs dynamically via `SkiaSharp` into a shared atlas with span-based measurement caching.
+- **9-Slice Styling**: Draws stretchable or tiled UI panels using 9-slice borders.
 
 ## Development Guidelines
 

@@ -6,7 +6,7 @@ This project is the GPU sprite rendering engine based on Silk.NET OpenGL.
 
 - **SpriteRenderer**: Batches drawing commands and compiles them into a unified rendering pipeline. Manages active OpenGL textures and shaders.
 - **LRU Sprite Cache**: Keeps frequently used sprites in VRAM using a least-recently-used paging and caching strategy, avoiding reloading textures every frame.
-- **Batched Atlases**: Sprites are batched into textures to minimize draw calls and bind states.
+- **Multi-Atlas Batching**: `SpriteBatch` samples up to 16 bound atlas texture units in a single draw call with packed RGBA8 vertices (24 bytes) and per-flush VBO orphaning. `EffectDrawBatch` pools outfit/effect draw groups across frames.
 
 ## Key APIs & Models
 

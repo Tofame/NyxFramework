@@ -127,4 +127,90 @@ internal static class NineSlice
             new Vector2(u0, v0),
             new Vector2(u1, v1));
     }
+
+    /// <summary>
+    /// Draws a symmetric 9-slice mask stretched (not tiled) to <paramref name="dest"/>,
+    /// supporting vertical gradients across all 9 cells in at most 9 quads.
+    /// </summary>
+    public static void DrawStretched(
+        GuiSpriteBatch batch,
+        GuiTexture tex,
+        NyxRect dest,
+        int borderPx,
+        GuiColor topTint,
+        GuiColor bottomTint,
+        bool drawCenter = true)
+    {
+        if (dest.Width <= 0 || dest.Height <= 0 || tex.Width <= 0 || tex.Height <= 0)
+            return;
+
+        var b = Math.Min(borderPx, Math.Min(dest.Width / 2, dest.Height / 2));
+        if (b <= 0)
+        {
+            batch.DrawGradient(tex, new Vector2(dest.X, dest.Y), new Vector2(dest.Width, dest.Height), topTint, bottomTint, Vector2.Zero, Vector2.One);
+            return;
+        }
+
+        var tw = (float)tex.Width;
+        var th = (float)tex.Height;
+        var uL = borderPx / tw;
+        var uR = (tex.Width - borderPx) / tw;
+        var vT = borderPx / th;
+        var vB = (tex.Height - borderPx) / th;
+
+        var x0 = dest.X;
+        var x1 = dest.X + b;
+        var x2 = dest.Right - b;
+        var y0 = dest.Y;
+        var y1 = dest.Y + b;
+        var y2 = dest.Bottom - b;
+        var cw = x2 - x1;
+        var ch = y2 - y1;
+
+        var invH = 1f / dest.Height;
+        var cY1 = LerpColor(topTint, bottomTint, b * invH);
+        var cY2 = LerpColor(topTint, bottomTint, (dest.Height - b) * invH);
+
+        // Top row
+        EmitCell(batch, tex, x0, y0, b, b, 0f, 0f, uL, vT, topTint, cY1);
+        if (cw > 0)
+            EmitCell(batch, tex, x1, y0, cw, b, uL, 0f, uR, vT, topTint, cY1);
+        EmitCell(batch, tex, x2, y0, b, b, uR, 0f, 1f, vT, topTint, cY1);
+
+        // Middle row
+        if (ch > 0)
+        {
+            EmitCell(batch, tex, x0, y1, b, ch, 0f, vT, uL, vB, cY1, cY2);
+            if (drawCenter && cw > 0)
+                EmitCell(batch, tex, x1, y1, cw, ch, uL, vT, uR, vB, cY1, cY2);
+            EmitCell(batch, tex, x2, y1, b, ch, uR, vT, 1f, vB, cY1, cY2);
+        }
+
+        // Bottom row
+        EmitCell(batch, tex, x0, y2, b, b, 0f, vB, uL, 1f, cY2, bottomTint);
+        if (cw > 0)
+            EmitCell(batch, tex, x1, y2, cw, b, uL, vB, uR, 1f, cY2, bottomTint);
+        EmitCell(batch, tex, x2, y2, b, b, uR, vB, 1f, 1f, cY2, bottomTint);
+    }
+
+    private static void EmitCell(
+        GuiSpriteBatch batch,
+        GuiTexture tex,
+        float x, float y, float w, float h,
+        float u0, float v0, float u1, float v1,
+        GuiColor top, GuiColor bottom)
+    {
+        batch.DrawGradient(tex, new Vector2(x, y), new Vector2(w, h), top, bottom, new Vector2(u0, v0), new Vector2(u1, v1));
+    }
+
+    private static GuiColor LerpColor(GuiColor a, GuiColor b, float t)
+    {
+        if (a.Packed == b.Packed)
+            return a;
+        return new GuiColor(
+            (byte)(a.R + (b.R - a.R) * t),
+            (byte)(a.G + (b.G - a.G) * t),
+            (byte)(a.B + (b.B - a.B) * t),
+            (byte)(a.A + (b.A - a.A) * t));
+    }
 }

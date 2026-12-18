@@ -28,6 +28,9 @@ public sealed class NyxTextBox : NyxWidget, INyxTextEntry, ICapturesPointer
 	private int _selectionStart = -1;
 	private bool _isSelecting;
 
+    /// <summary>Optional muted hint text shown when empty and unfocused.</summary>
+    public string Placeholder { get; set; } = string.Empty;
+
     public string Text
     {
         get => _text;
@@ -282,9 +285,13 @@ public sealed class NyxTextBox : NyxWidget, INyxTextEntry, ICapturesPointer
     {
         if (!Visible) return;
 
-        var border = IsFocused ? theme.InputBorderFocused : theme.InputBorder;
-        painter.FillRect(Bounds, theme.InputBackground);
-        painter.DrawRect(Bounds, border, 1);
+        var r = theme.ControlRadius;
+        if (IsFocused)
+            painter.DrawRoundedRect(Bounds.Inset(-2), theme.AccentGlow, r + 2f, 2);
+
+        var border = IsFocused ? theme.InputBorderFocused : PointerInside ? theme.ButtonBorderHover : theme.InputBorder;
+        painter.FillRoundedRect(Bounds, theme.InputBackground, r);
+        painter.DrawRoundedRect(Bounds, border, r, 1);
 
         if (TryBeginPaintVisual(out var visual))
         {
@@ -337,12 +344,15 @@ public sealed class NyxTextBox : NyxWidget, INyxTextEntry, ICapturesPointer
 					{
 						painter.FillRect(
 							new NyxRect(x0, (int)MathF.Round(caretY), x1 - x0, fullH),
-							new NyxColor(51, 153, 255, 100));
+							theme.SelectionFill);
 					}
 				}
 
 				var textRect = new NyxRect(inner.X - _scrollOffsetX, (int)MathF.Round(caretY), inner.Width + _scrollOffsetX, fullH);
-				painter.DrawText(textRect, _text, Align, Tint(theme.TextPrimary, visual), font);
+				if (_text.Length == 0 && !string.IsNullOrEmpty(Placeholder) && !IsFocused)
+					painter.DrawText(textRect, Placeholder, Align, Tint(theme.TextMuted, visual), font);
+				else
+					painter.DrawText(textRect, _text, Align, Tint(theme.TextPrimary, visual), font);
 
                 if (!ReadOnly && IsFocused && (Environment.TickCount64 % 1000) < 500)
                     PaintCaret(painter, inner, visual, theme, fullW, fullH);

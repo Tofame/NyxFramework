@@ -33,6 +33,7 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
     private readonly GuiShader _shader;
     private readonly GuiSpriteBatch _batch;
     private readonly GuiFontRasterizer _fonts;
+    private readonly GuiShapeCache _shapes;
     private readonly string? _defaultFontPath;
     private readonly float _defaultSizePt;
     private readonly Func<string, string?>? _resolveFontPath;
@@ -62,6 +63,7 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
         _shader = new GuiShader(gl);
         _batch = new GuiSpriteBatch(gl, _shader);
         _fonts = new GuiFontRasterizer(gl);
+        _shapes = new GuiShapeCache(gl);
         _resolveFontPath = fontOptions?.ResolveFontPath;
 
         fontOptions ??= new NyxGuiFontOptions();
@@ -171,6 +173,76 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
         QueueSolid(new NyxRect(rect.X, rect.Bottom - thickness, rect.Width, thickness), c);
         QueueSolid(new NyxRect(rect.X, rect.Y + thickness, thickness, rect.Height - 2 * thickness), c);
         QueueSolid(new NyxRect(rect.Right - thickness, rect.Y + thickness, thickness, rect.Height - 2 * thickness), c);
+    }
+
+    public void FillRoundedRect(NyxRect rect, NyxColor color, float radius)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0 || color.A == 0)
+            return;
+        var r = (int)MathF.Round(Math.Min(radius, Math.Min(rect.Width, rect.Height) * 0.5f));
+        if (r <= 0)
+        {
+            FillRect(rect, color);
+            return;
+        }
+        var (tex, borderPx) = _shapes.GetRoundedFill(r);
+        var c = GuiColor.FromNyx(color);
+        Enqueue(new TexturedDraw(tex, rect, borderPx, c, c, drawCenter: true));
+    }
+
+    public void DrawRoundedRect(NyxRect rect, NyxColor color, float radius, int thickness = 1)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0 || color.A == 0)
+            return;
+        thickness = Math.Max(1, thickness);
+        var r = (int)MathF.Round(Math.Min(radius, Math.Min(rect.Width, rect.Height) * 0.5f));
+        if (r <= 0)
+        {
+            DrawRect(rect, color, thickness);
+            return;
+        }
+        var (tex, borderPx) = _shapes.GetRoundedBorder(r, thickness);
+        var c = GuiColor.FromNyx(color);
+        Enqueue(new TexturedDraw(tex, rect, borderPx, c, c, drawCenter: false));
+    }
+
+    public void FillRectGradient(NyxRect rect, NyxColor topColor, NyxColor bottomColor, float radius = 0f)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0 || (topColor.A == 0 && bottomColor.A == 0))
+            return;
+        var top = GuiColor.FromNyx(topColor);
+        var bot = GuiColor.FromNyx(bottomColor);
+        var r = (int)MathF.Round(Math.Min(radius, Math.Min(rect.Width, rect.Height) * 0.5f));
+        if (r <= 0)
+        {
+            Enqueue(new TexturedDraw(White, rect, 0, top, bot, drawCenter: true));
+            return;
+        }
+        var (tex, borderPx) = _shapes.GetRoundedFill(r);
+        Enqueue(new TexturedDraw(tex, rect, borderPx, top, bot, drawCenter: true));
+    }
+
+    public void DrawShadow(NyxRect rect, float radius, int spread = 8, int offsetY = 3, byte alpha = 90)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0 || alpha == 0)
+            return;
+        var s = Math.Clamp(spread, 2, 32);
+        var r = (int)MathF.Round(Math.Min(radius, Math.Min(rect.Width, rect.Height) * 0.5f));
+        var (tex, borderPx) = _shapes.GetShadow(r, s);
+        var shadowRect = new NyxRect(rect.X - s, rect.Y - s + offsetY, rect.Width + s * 2, rect.Height + s * 2);
+        var c = new GuiColor(0, 0, 0, alpha);
+        Enqueue(new TexturedDraw(tex, shadowRect, borderPx, c, c, drawCenter: true));
+    }
+
+    public void DrawCheckmark(NyxRect rect, NyxColor color)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0 || color.A == 0)
+            return;
+        var size = Math.Min(rect.Width, rect.Height);
+        var tex = _shapes.GetCheckmark(size);
+        var ox = rect.X + (rect.Width - size) / 2;
+        var oy = rect.Y + (rect.Height - size) / 2;
+        Enqueue(new TexturedDraw(tex, ox, oy, size, size, GuiColor.FromNyx(color), Vector2.Zero, Vector2.One));
     }
 
     public void DrawText(
@@ -482,6 +554,7 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
         _batch.Dispose();
         _shader.Dispose();
         _fonts.Dispose();
+        _shapes.Dispose();
     }
 
     private GuiFontRasterizer GetRasterizer(NyxFontStyle? font, out bool outlined)
@@ -555,7 +628,7 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
 
     private void Enqueue(TexturedDraw draw)
     {
-        if (draw.Src is not null
+        if (draw.UsesDestRect
                 ? IsCulled(draw.Dest.X, draw.Dest.Y, draw.Dest.Width, draw.Dest.Height)
                 : IsCulled(draw.X, draw.Y, draw.W, draw.H))
             return;
@@ -611,6 +684,26 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
             }
 
             ArrayPool<byte>.Shared.Return(sprite32);
+            return;
+        }
+
+        if (draw.IsStretchedShape)
+        {
+            if (draw.StretchBorderPx > 0)
+            {
+                NineSlice.DrawStretched(_batch, draw.Texture!, draw.Dest, draw.StretchBorderPx, draw.Tint, draw.BottomTint, draw.DrawCenter);
+            }
+            else
+            {
+                _batch.DrawGradient(
+                    draw.Texture!,
+                    new Vector2(draw.Dest.X, draw.Dest.Y),
+                    new Vector2(draw.Dest.Width, draw.Dest.Height),
+                    draw.Tint,
+                    draw.BottomTint,
+                    Vector2.Zero,
+                    Vector2.One);
+            }
             return;
         }
 
@@ -690,6 +783,17 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
             Tint = tint;
         }
 
+        public TexturedDraw(GuiTexture texture, NyxRect dest, int stretchBorderPx, GuiColor topTint, GuiColor bottomTint, bool drawCenter)
+        {
+            Texture = texture;
+            Dest = dest;
+            StretchBorderPx = stretchBorderPx;
+            Tint = topTint;
+            BottomTint = bottomTint;
+            DrawCenter = drawCenter;
+            IsStretchedShape = true;
+        }
+
         public byte[]? Sprite32Rgba { get; }
         public bool LinearFilter { get; }
         public GuiTexture? Texture { get; }
@@ -698,11 +802,16 @@ public sealed class NyxGuiRenderer : INyxGuiPainter, IDisposable
         public int W { get; }
         public int H { get; }
         public GuiColor Tint { get; }
+        public GuiColor BottomTint { get; }
         public Vector2 Uv0 { get; }
         public Vector2 Uv1 { get; }
         public NyxImageBorders ImageBorders { get; }
         public NyxRect Dest { get; }
         public NyxRect? Src { get; }
+        public int StretchBorderPx { get; }
+        public bool DrawCenter { get; }
+        public bool IsStretchedShape { get; }
+        public bool UsesDestRect => Src is not null || IsStretchedShape;
         public NyxRect? Clip { get; set; }
     }
 }

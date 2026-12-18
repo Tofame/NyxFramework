@@ -45,6 +45,9 @@ public readonly struct NyxRect : IEquatable<NyxRect>
         return new NyxRect(x1, y1, x2 - x1, y2 - y1);
     }
 
+    /// <summary>Shrinks (or expands if negative) the rectangle uniformly on all four sides.</summary>
+    public NyxRect Inset(int all) => Inset(all, all, all, all);
+
     /// <summary>Shrinks the rectangle by padding on each side (left, top, right, bottom).</summary>
     public NyxRect Inset(int left, int top, int right, int bottom) =>
         new(X + left, Y + top, Math.Max(0, Width - left - right), Math.Max(0, Height - top - bottom));

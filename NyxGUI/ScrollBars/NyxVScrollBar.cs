@@ -135,13 +135,14 @@ public sealed class NyxVScrollBar : NyxElement
 
         var enabled = Enabled && Extent > 0;
         var track = enabled ? theme.ScrollTrack : theme.ScrollTrackDisabled;
-        painter.FillRect(TrackRect, Tint(track));
+        painter.FillRoundedRect(TrackRect, Tint(track), TrackRect.Width * 0.5f);
 
         var thumb = ThumbRect;
+        var inset = thumb.Width >= 8 ? 2 : 1;
+        var pill = new NyxRect(thumb.X + inset, thumb.Y + inset, Math.Max(2, thumb.Width - inset * 2), Math.Max(6, thumb.Height - inset * 2));
         var thumbColor = enabled
             ? (_hoverThumb || _dragThumb ? theme.ScrollThumbHover : theme.ScrollThumb)
             : theme.ScrollThumbDisabled;
-        painter.FillRect(thumb, Tint(thumbColor));
-        painter.DrawRect(Bounds, Tint(theme.PanelBorder), 1);
+        painter.FillRoundedRect(pill, Tint(thumbColor), pill.Width * 0.5f);
     }
 }

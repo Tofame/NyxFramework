@@ -249,6 +249,10 @@ public static class NyxGuiDefinitionBuilder
             "vscrollbar" => CreateVScrollBar(table, bounds),
             "hscrollbar" => CreateHScrollBar(table, bounds),
             "scrollbar" => CreateScrollBar(table, bounds),
+            "toggleswitch" or "toggle" => CreateToggleSwitch(table, bounds),
+            "badge" => CreateBadge(table, bounds),
+            "card" => CreateCard(table, bounds),
+            "tabcontrol" or "tabs" => CreateTabControl(table, bounds),
             _ => throw new InvalidDataException($"Unknown widget type \"{typeName}\"."),
         };
     }
@@ -281,6 +285,49 @@ public static class NyxGuiDefinitionBuilder
             else if (bar is NyxHScrollBar hb) hb.ScrollStep = step;
         }
         return bar;
+    }
+
+    private static NyxToggleSwitch CreateToggleSwitch(NyxGuiPropertyBag table, NyxRect bounds)
+    {
+        var label = NyxGuiDefinitionProperties.TryGetString(table, "label", out var l) ? l : string.Empty;
+        var isOn = NyxGuiDefinitionProperties.TryGetBool(table, "checked", out var c) && c;
+        if (!isOn && NyxGuiDefinitionProperties.TryGetBool(table, "toggled", out var t))
+            isOn = t;
+        return new NyxToggleSwitch { Bounds = bounds, Label = label, IsToggled = isOn };
+    }
+
+    private static NyxBadge CreateBadge(NyxGuiPropertyBag table, NyxRect bounds)
+    {
+        var text = NyxGuiDefinitionProperties.TryGetString(table, "text", out var t) ? t : string.Empty;
+        var variant = NyxBadgeVariant.Accent;
+        if (NyxGuiDefinitionProperties.TryGetString(table, "variant", out var v) &&
+            Enum.TryParse<NyxBadgeVariant>(v, ignoreCase: true, out var parsed))
+        {
+            variant = parsed;
+        }
+        return new NyxBadge { Bounds = bounds, Text = text, Variant = variant };
+    }
+
+    private static NyxCard CreateCard(NyxGuiPropertyBag table, NyxRect bounds)
+    {
+        var card = new NyxCard(bounds);
+        if (NyxGuiDefinitionProperties.TryGetString(table, "title", out var title))
+            card.Title = title;
+        if (NyxGuiDefinitionProperties.TryGetString(table, "subtitle", out var sub))
+            card.Subtitle = sub;
+        if (NyxGuiDefinitionProperties.TryGetInt(table, "header_height", out var hh))
+            card.HeaderHeight = hh;
+        if (NyxGuiDefinitionProperties.TryGetBool(table, "shadow", out var shadow))
+            card.ShowShadow = shadow;
+        return card;
+    }
+
+    private static NyxTabControl CreateTabControl(NyxGuiPropertyBag table, NyxRect bounds)
+    {
+        var tabs = new NyxTabControl(bounds);
+        if (NyxGuiDefinitionProperties.TryGetInt(table, "tab_height", out var th))
+            tabs.TabHeight = th;
+        return tabs;
     }
 
 	private static NyxElement CreateDockPanel(NyxGuiPropertyBag table, NyxRect bounds)
@@ -344,7 +391,8 @@ public static class NyxGuiDefinitionBuilder
                 ? t
                 : "Button";
         NyxGuiDefinitionProperties.TryGetString(table, "description", out var desc);
-        return new NyxButton { Bounds = bounds, Label = label, Description = desc ?? string.Empty };
+        var isPrimary = NyxGuiDefinitionProperties.TryGetBool(table, "primary", out var p) && p;
+        return new NyxButton { Bounds = bounds, Label = label, Description = desc ?? string.Empty, IsPrimary = isPrimary };
     }
 
     private static NyxFileDialogButton CreateFileDialogButton(NyxGuiPropertyBag table, NyxRect bounds)
@@ -427,6 +475,8 @@ public static class NyxGuiDefinitionBuilder
     {
         if (NyxGuiDefinitionProperties.TryGetInt(table, "max_length", out var max))
             box.MaxLength = max;
+        if (NyxGuiDefinitionProperties.TryGetString(table, "placeholder", out var placeholder))
+            box.Placeholder = placeholder;
         if (NyxGuiDefinitionProperties.TryGetBool(table, "read_only", out var ro))
             box.ReadOnly = ro;
         if (NyxGuiDefinitionProperties.TryParseTextAlign(table, wrap: false, out var align))

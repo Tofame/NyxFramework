@@ -32,7 +32,15 @@ public sealed class NyxSlider : NyxWidget, ICapturesPointer
 
     private bool _dragThumb;
 
-    private NyxRect TrackRect => Bounds.Inset(4, Bounds.Height / 2 - 3, 4, Bounds.Height / 2 - 3);
+    private NyxRect TrackRect
+    {
+        get
+        {
+            const int trackH = 6;
+            var pad = 8;
+            return new NyxRect(Bounds.X + pad, Bounds.Y + (Bounds.Height - trackH) / 2, Math.Max(4, Bounds.Width - pad * 2), trackH);
+        }
+    }
 
     private NyxRect ThumbRect
     {
@@ -41,9 +49,9 @@ public sealed class NyxSlider : NyxWidget, ICapturesPointer
             var track = TrackRect;
             var t = Maximum > Minimum ? (_value - Minimum) / (Maximum - Minimum) : 0f;
             t = Math.Clamp(t, 0f, 1f);
-            var thumbW = Math.Min(12, Math.Max(8, track.Width / 8));
-            var x = track.X + (int)((track.Width - thumbW) * t);
-            return new NyxRect(x, track.Y - 4, thumbW, track.Height + 8);
+            var size = Math.Min(16, Math.Max(12, Bounds.Height - 4));
+            var cx = track.X + (int)(track.Width * t);
+            return new NyxRect(cx - size / 2, Bounds.Y + (Bounds.Height - size) / 2, size, size);
         }
     }
 
@@ -83,16 +91,30 @@ public sealed class NyxSlider : NyxWidget, ICapturesPointer
 
     public override void Paint(INyxGuiPainter painter, NyxGuiTheme theme)
     {
-        if (!Visible) return;
+        if (!TryBeginPaintVisual(out var visual)) return;
 
-        var track = TrackRect;
-        painter.FillRect(track, theme.SliderTrack);
-        var fillW = (int)(track.Width * (Maximum > Minimum ? (_value - Minimum) / (Maximum - Minimum) : 0f));
-        if (fillW > 0)
-            painter.FillRect(new NyxRect(track.X, track.Y, fillW, track.Height), theme.SliderFill);
+        try
+        {
+            var track = TrackRect;
+            var trackR = track.Height * 0.5f;
+            painter.FillRoundedRect(track, Tint(theme.SliderTrack, visual), trackR);
 
-        var thumb = ThumbRect;
-        painter.FillRect(thumb, PointerInside || _dragThumb ? theme.ScrollThumbHover : theme.SliderThumb);
-        painter.DrawRect(Bounds, theme.PanelBorder, 1);
+            var t = Maximum > Minimum ? Math.Clamp((_value - Minimum) / (Maximum - Minimum), 0f, 1f) : 0f;
+            var fillW = (int)(track.Width * t);
+            if (fillW > 0)
+                painter.FillRoundedRect(new NyxRect(track.X, track.Y, fillW, track.Height), Tint(theme.SliderFill, visual), trackR);
+
+            var thumb = ThumbRect;
+            var thumbR = thumb.Width * 0.5f;
+            painter.DrawShadow(thumb, thumbR, spread: 4, offsetY: 1, alpha: 80);
+            if (PointerInside || _dragThumb)
+                painter.DrawRoundedRect(thumb.Inset(-2), Tint(theme.AccentGlow, visual), thumbR + 2f, 2);
+            painter.FillRoundedRect(thumb, Tint(theme.SliderThumb, visual), thumbR);
+            painter.DrawRoundedRect(thumb, Tint(_dragThumb ? theme.Accent : theme.ButtonBorder, visual), thumbR, 1);
+        }
+        finally
+        {
+            EndPaintVisual();
+        }
     }
 }

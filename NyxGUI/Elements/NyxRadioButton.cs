@@ -47,22 +47,41 @@ public sealed class NyxRadioButton : NyxWidget, ICapturesPointer
 
     public override void Paint(INyxGuiPainter painter, NyxGuiTheme theme)
     {
-        if (!Visible) return;
+        if (!TryBeginPaintVisual(out var visual)) return;
 
-        var dot = DotRect;
-        var face = PointerPressed
-            ? theme.ButtonFacePressed
-            : PointerInside ? theme.ButtonFaceHover : theme.ButtonFace;
-
-        painter.FillRect(dot, face);
-        painter.DrawRect(dot, theme.ButtonBorder, 1);
-
-        if (_isChecked)
+        try
         {
-            var inset = new NyxRect(dot.X + 4, dot.Y + 4, Math.Max(0, dot.Width - 8), Math.Max(0, dot.Height - 8));
-            painter.FillRect(inset, theme.CheckOn);
-        }
+            var dot = DotRect;
+            var r = dot.Width * 0.5f;
 
-        painter.DrawText(LabelRect, Label, NyxTextAlign.Center, theme.TextPrimary, GetPaintFont());
+            if (_isChecked)
+            {
+                var fill = PointerPressed ? theme.AccentPressed : PointerInside ? theme.AccentHover : theme.CheckOn;
+                painter.FillRoundedRect(dot, Tint(fill, visual), r);
+                var inset = new NyxRect(dot.X + 4, dot.Y + 4, Math.Max(2, dot.Width - 8), Math.Max(2, dot.Height - 8));
+                painter.FillRoundedRect(inset, Tint(theme.TextOnAccent, visual), inset.Width * 0.5f);
+            }
+            else
+            {
+                var face = PointerPressed
+                    ? theme.ButtonFacePressed
+                    : PointerInside ? theme.ButtonFaceHover : theme.InputBackground;
+                var border = PointerInside ? theme.ButtonBorderHover : theme.InputBorder;
+                painter.FillRoundedRect(dot, Tint(face, visual), r);
+                painter.DrawRoundedRect(dot, Tint(border, visual), r, 1);
+            }
+
+            if (!string.IsNullOrEmpty(Label))
+            {
+                var font = GetPaintFont();
+                painter.MeasureText(Label, font, out _, out var th);
+                var labelRect = new NyxRect(LabelRect.X, Bounds.Y + Math.Max(0, (Bounds.Height - th) / 2), LabelRect.Width, Math.Max(th, 1));
+                painter.DrawText(labelRect, Label, NyxTextAlign.TopLeft, Tint(theme.TextPrimary, visual), font);
+            }
+        }
+        finally
+        {
+            EndPaintVisual();
+        }
     }
 }

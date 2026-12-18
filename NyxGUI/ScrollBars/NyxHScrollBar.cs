@@ -134,9 +134,10 @@ public sealed class NyxHScrollBar : NyxElement
         if (!Visible)
             return;
 
-        painter.FillRect(TrackRect, theme.ScrollTrack);
+        painter.FillRoundedRect(TrackRect, Tint(theme.ScrollTrack), TrackRect.Height * 0.5f);
         var thumb = ThumbRect;
-        painter.FillRect(thumb, _hoverThumb || _dragThumb ? theme.ScrollThumbHover : theme.ScrollThumb);
-        painter.DrawRect(Bounds, theme.PanelBorder, 1);
+        var inset = thumb.Height >= 8 ? 2 : 1;
+        var pill = new NyxRect(thumb.X + inset, thumb.Y + inset, Math.Max(6, thumb.Width - inset * 2), Math.Max(2, thumb.Height - inset * 2));
+        painter.FillRoundedRect(pill, Tint(_hoverThumb || _dragThumb ? theme.ScrollThumbHover : theme.ScrollThumb), pill.Height * 0.5f);
     }
 }

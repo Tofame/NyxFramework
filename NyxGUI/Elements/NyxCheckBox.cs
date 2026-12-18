@@ -51,22 +51,40 @@ public sealed class NyxCheckBox : NyxWidget, ICapturesPointer
 
     public override void Paint(INyxGuiPainter painter, NyxGuiTheme theme)
     {
-        if (!Visible) return;
+        if (!TryBeginPaintVisual(out var visual)) return;
 
-        var box = BoxRect;
-        var face = PointerPressed
-            ? theme.ButtonFacePressed
-            : PointerInside ? theme.ButtonFaceHover : theme.ButtonFace;
-
-        painter.FillRect(box, face);
-        painter.DrawRect(box, theme.ButtonBorder, 1);
-
-        if (IsChecked)
+        try
         {
-            var inset = new NyxRect(box.X + 3, box.Y + 3, Math.Max(0, box.Width - 6), Math.Max(0, box.Height - 6));
-            painter.FillRect(inset, theme.CheckOn);
-        }
+            var box = BoxRect;
+            var r = theme.SmallRadius;
 
-        painter.DrawText(LabelRect, Label, NyxTextAlign.Center, theme.TextPrimary, GetPaintFont());
+            if (IsChecked)
+            {
+                var fill = PointerPressed ? theme.AccentPressed : PointerInside ? theme.AccentHover : theme.CheckOn;
+                painter.FillRoundedRect(box, Tint(fill, visual), r);
+                painter.DrawCheckmark(box, Tint(theme.TextOnAccent, visual));
+            }
+            else
+            {
+                var face = PointerPressed
+                    ? theme.ButtonFacePressed
+                    : PointerInside ? theme.ButtonFaceHover : theme.InputBackground;
+                var border = PointerInside ? theme.ButtonBorderHover : theme.InputBorder;
+                painter.FillRoundedRect(box, Tint(face, visual), r);
+                painter.DrawRoundedRect(box, Tint(border, visual), r, 1);
+            }
+
+            if (!string.IsNullOrEmpty(Label))
+            {
+                var font = GetPaintFont();
+                painter.MeasureText(Label, font, out _, out var th);
+                var labelRect = new NyxRect(LabelRect.X, Bounds.Y + Math.Max(0, (Bounds.Height - th) / 2), LabelRect.Width, Math.Max(th, 1));
+                painter.DrawText(labelRect, Label, NyxTextAlign.TopLeft, Tint(theme.TextPrimary, visual), font);
+            }
+        }
+        finally
+        {
+            EndPaintVisual();
+        }
     }
 }

@@ -173,6 +173,7 @@ Clickable push button control.
   - `Label` (`string`): Text displayed on the button.
   - `Description` (`string`): Secondary description metadata.
   - `IsSelected` (`bool`): Maps to `IsOn` styling toggle.
+  - `IsPrimary` (`bool`): Uses the theme's accent CTA style when no image skin is set.
 - **Events**:
   - `event EventHandler<NyxClickEventArgs>? Click`: Fires on button click.
   - `event EventHandler<NyxClickEventArgs>? RightClick`: Fires on button right click.
@@ -232,6 +233,7 @@ Horizontal slider control.
 Single-line editable text input box.
 - **Properties**:
   - `Text` (`string`): Input text value.
+  - `Placeholder` (`string`): Muted hint text shown when empty and unfocused.
   - `MaxLength` (`int`): Maximum allowed input length.
   - `ReadOnly` (`bool`): If true, blocks typing edits.
   - `Align` (`NyxTextAlign`): Horizontal text alignment.
@@ -287,6 +289,49 @@ Low-level async API for launching OS dialogs without the compound widget.
 - `static Task<string?> ShowAsync(NyxFileDialogMode mode, NyxFileDialogOptions? options = null)`
 
 All three methods return the chosen absolute path, or `null` if the user cancelled.
+
+---
+
+### `NyxToggleSwitch`
+Modern pill toggle switch with a circular knob and optional label.
+- **Properties**:
+  - `Label` (`string`): Text rendered to the right of the track.
+  - `IsToggled` (`bool`): Current on/off state (syncs with `IsOn`).
+- **Events**:
+  - `event EventHandler<NyxToggleChangedEventArgs>? Toggled`: Fires when toggled.
+
+---
+
+### `NyxBadge`
+Compact rounded pill tag for counts and statuses.
+- **Properties**:
+  - `Text` (`string`): Badge text.
+  - `Variant` (`NyxBadgeVariant`): `Default`, `Accent`, `Success`, `Warning`, or `Danger`.
+
+---
+
+### `NyxCard` (inherits from `NyxContainer`)
+Elevated rounded surface container with optional drop shadow and title/subtitle header.
+- **Properties**:
+  - `Title` (`string`): Header title text.
+  - `Subtitle` (`string`): Muted subtitle text.
+  - `HeaderHeight` (`int`): Header height in pixels. Default: `36`.
+  - `ShowShadow` (`bool`): Toggles soft drop shadow. Default: `true`.
+
+---
+
+### `NyxTabControl` (inherits from `NyxContainer`)
+Tabbed container with a top tab strip, active accent indicator, and switchable pages.
+- **Properties**:
+  - `TabHeight` (`int`): Tab strip height in pixels. Default: `32`.
+  - `SelectedIndex` (`int`): Active tab index.
+  - `TabCount` (`int`): Total number of tabs.
+  - `ContentRect` (`NyxRect`): Bounds assigned to the active tab page.
+- **Methods**:
+  - `void AddTab(string title, NyxElement content)`: Adds a named tab page.
+  - `void SelectTab(int index)`: Activates the specified tab.
+- **Events**:
+  - `event EventHandler<NyxTabChangedEventArgs>? SelectedTabChanged`: Fires when the active tab changes.
 
 ## 6. Layout Strategy Classes (`NyxLayout`)
 

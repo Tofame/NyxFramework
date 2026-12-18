@@ -28,4 +28,25 @@ public interface INyxGuiPainter
 
     /// <summary>Draws a 32×32 RGBA sprite (<see cref="NyxRender.Sprite.Rgba32Length"/> bytes) into <paramref name="dest"/>.</summary>
     void DrawSprite32(NyxRect dest, ReadOnlySpan<byte> rgba4096, uint cacheKey = 0, bool smooth = false);
+
+    /// <summary>Fills a rectangle with anti-aliased rounded corners.</summary>
+    void FillRoundedRect(NyxRect rect, NyxColor color, float radius) => FillRect(rect, color);
+
+    /// <summary>Draws a rounded rectangle outline.</summary>
+    void DrawRoundedRect(NyxRect rect, NyxColor color, float radius, int thickness = 1) => DrawRect(rect, color, thickness);
+
+    /// <summary>Fills a rectangle with a vertical two-color gradient and optional rounded corners.</summary>
+    void FillRectGradient(NyxRect rect, NyxColor topColor, NyxColor bottomColor, float radius = 0f) =>
+        FillRoundedRect(rect, topColor, radius);
+
+    /// <summary>Draws a soft drop shadow behind <paramref name="rect"/>.</summary>
+    void DrawShadow(NyxRect rect, float radius, int spread = 8, int offsetY = 3, byte alpha = 90) { }
+
+    /// <summary>Draws a crisp vector checkmark centered inside <paramref name="rect"/>.</summary>
+    void DrawCheckmark(NyxRect rect, NyxColor color)
+    {
+        var inset = rect.Inset(Math.Max(2, rect.Width / 4));
+        if (inset.Width > 0 && inset.Height > 0)
+            FillRect(inset, color);
+    }
 }

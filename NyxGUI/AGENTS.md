@@ -4,9 +4,10 @@ This project is a standalone, decoupled widget tree and layout system (decoupled
 
 ## Architecture & Responsibilities
 
-- **Widget Tree**: Controls like panels, buttons, scroll areas, and mini-windows are managed via `NyxElement` trees.
-- **Declarative Parser**: Can initialize widget layouts from `.nyxui` XML definition templates.
+- **Widget Tree**: Controls like panels, cards, tabs, buttons, toggle switches, badges, scroll areas, and mini-windows are managed via `NyxElement` trees.
+- **Declarative Parser**: Can initialize widget layouts from `.nyxui` definition templates.
 - **Layout & Anchoring**: Anchors use absolute screen coordinates, resolved in correct topological order when using sibling constraints.
+- **Modern Theme & Primitives**: `NyxGuiTheme` defines dark-slate surface/accent/semantic colors and radius tokens; `INyxGuiPainter` exposes default-implemented `FillRoundedRect`, `DrawRoundedRect`, `FillRectGradient`, `DrawShadow`, and `DrawCheckmark` primitives.
 
 ## Key Conventions & Guidelines
 

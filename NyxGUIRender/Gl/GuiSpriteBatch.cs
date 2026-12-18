@@ -102,6 +102,41 @@ internal sealed class GuiSpriteBatch : IDisposable
 		_indexCount += 6;
 	}
 
+	/// <summary>
+	/// Draws a textured quad with a vertical gradient from <paramref name="topColor"/> to <paramref name="bottomColor"/>.
+	/// </summary>
+	public void DrawGradient(
+		GuiTexture texture,
+		Vector2 position,
+		Vector2 size,
+		GuiColor topColor,
+		GuiColor bottomColor,
+		Vector2 uvStart,
+		Vector2 uvEnd)
+	{
+		if (!_active)
+			throw new InvalidOperationException("GuiSpriteBatch.Begin was not called.");
+
+		if (_vertexCount > MaxVertices - 4)
+			Flush();
+
+		var slot = SlotFor(texture);
+		var top = topColor.Packed;
+		var bot = bottomColor.Packed;
+		var x = position.X;
+		var y = position.Y;
+		var x2 = x + size.X;
+		var y2 = y + size.Y;
+
+		ref var v = ref _vertices[_vertexCount];
+		v = new GuiVertex(x, y, uvStart.X, uvStart.Y, top, slot);
+		System.Runtime.CompilerServices.Unsafe.Add(ref v, 1) = new GuiVertex(x2, y, uvEnd.X, uvStart.Y, top, slot);
+		System.Runtime.CompilerServices.Unsafe.Add(ref v, 2) = new GuiVertex(x2, y2, uvEnd.X, uvEnd.Y, bot, slot);
+		System.Runtime.CompilerServices.Unsafe.Add(ref v, 3) = new GuiVertex(x, y2, uvStart.X, uvEnd.Y, bot, slot);
+		_vertexCount += 4;
+		_indexCount += 6;
+	}
+
 	/// <summary>Flushes the final batch and ends the batching session.</summary>
 	public void End()
 	{

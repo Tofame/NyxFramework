@@ -13,9 +13,26 @@ public sealed class NyxContextMenu : NyxContainer
         : base(NyxRect.Empty, internalId)
     {
         Visible = false;
-        States.Normal.BackgroundColor = NyxColor.FromRgb(45, 45, 48);
-        States.Normal.BorderWidth = 1;
-        States.Normal.BorderColor = NyxColor.FromRgb(100, 100, 110);
+    }
+
+    public override void Paint(INyxGuiPainter painter, NyxGuiTheme theme)
+    {
+        if (!TryBeginPaintVisual(out var visual)) return;
+
+        try
+        {
+            var r = theme.ControlRadius;
+            painter.DrawShadow(Bounds, r, spread: 10, offsetY: 4, alpha: 120);
+            painter.FillRoundedRect(Bounds, Tint(visual.HasBackground ? visual.BackgroundColor!.Value : theme.ComboDropdown, visual), r);
+            painter.DrawRoundedRect(Bounds, Tint(visual.HasBorder ? visual.BorderColor!.Value : theme.PanelBorder, visual), r, visual.HasBorder ? visual.BorderWidth!.Value : 1);
+
+            foreach (var child in Children)
+                child.Paint(painter, theme);
+        }
+        finally
+        {
+            EndPaintVisual();
+        }
     }
 
     public bool IsOpen => Visible;
@@ -41,7 +58,7 @@ public sealed class NyxContextMenu : NyxContainer
         for (var i = 0; i < items.Count; i++)
         {
             var (label, onClick) = items[i];
-            var btn = new NyxButton(label) { Bounds = new NyxRect(Pad, y, w - Pad * 2, RowHeight) };
+            var btn = new NyxButton(label) { Label = label, Bounds = new NyxRect(Pad, y, w - Pad * 2, RowHeight) };
             var index = i;
             btn.Click += (_, _) =>
             {

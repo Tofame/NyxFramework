@@ -54,6 +54,25 @@ A layout panel designed for vertically stacking child `MiniWindow` widgets. Floa
 
 ---
 
+### `Card`
+An elevated rounded surface container with an optional drop shadow and title/subtitle header.
+* **Markup Type**: `Card`
+* **Properties**:
+  * `title` (string): Optional header title text.
+  * `subtitle` (string): Optional muted subtitle shown beneath the title.
+  * `header_height` (int): Height of the header bar in pixels. Default: `36`.
+  * `shadow` (bool): Toggles the soft drop shadow behind the card. Default: `true`.
+
+---
+
+### `TabControl`
+A tabbed container with a top tab strip, active accent indicator, and switchable tab pages.
+* **Markup Type**: `TabControl` or `Tabs`
+* **Properties**:
+  * `tab_height` (int): Height of the tab header strip in pixels. Default: `32`.
+
+---
+
 ## 2. Text & Input Fields
 
 ### `Label`
@@ -83,6 +102,7 @@ A single-line input text field.
 * **Markup Type**: `TextBox` or `TextEdit`
 * **Properties**:
   * `text` (string): Prefilled field text.
+  * `placeholder` (string): Muted hint text shown when empty and unfocused.
   * `max_length` (int): Maximum length of input characters allowed.
   * `read_only` (bool): Disables keyboard typing input.
   * `text_align` (string): Horizontal alignment of input characters.
@@ -114,6 +134,7 @@ A clickable button control.
 * **Properties**:
   * `label` / `text` (string): The button text label.
   * `description` (string): Internal metadata description string.
+  * `primary` (bool): Uses the theme's accent CTA palette when no image skin is set.
   * `on_click` (string): Event action triggers routed to the C# controller.
 
 ---
@@ -141,6 +162,15 @@ A binary toggle button.
   * `label` (string): Text displayed next to the checkbox.
   * `checked` (bool): Prefilled checked state.
   * `on_change` (string): Binds state toggle changes to a C# action.
+
+---
+
+### `ToggleSwitch`
+A modern pill toggle switch with a circular sliding knob and optional label.
+* **Markup Type**: `ToggleSwitch` or `Toggle`
+* **Properties**:
+  * `label` (string): Text displayed next to the switch.
+  * `checked` / `toggled` (bool): Initial on/off state.
 
 
 ---
@@ -234,6 +264,15 @@ Plots data series lines.
 ### `Separator`
 Renders a visual horizontal or vertical divider line.
 * **Markup Type**: `Separator`
+
+---
+
+### `Badge`
+A compact rounded pill tag for counts, statuses, or labels.
+* **Markup Type**: `Badge`
+* **Properties**:
+  * `text` (string): Text shown inside the pill.
+  * `variant` (string): Visual style (`default`, `accent`, `success`, `warning`, `danger`). Default: `accent`.
 
 ---
 

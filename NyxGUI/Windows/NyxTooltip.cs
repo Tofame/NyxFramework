@@ -6,8 +6,8 @@ namespace NyxGui;
 /// </summary>
 public sealed class NyxTooltip : NyxWidget
 {
-    private const int LineHeight = 14;
-    private const int Pad = 6;
+    private const int LineHeight = 15;
+    private const int Pad = 8;
     private const int DefaultDelayMs = 500;
 
     private string _text = string.Empty;
@@ -109,8 +109,9 @@ public sealed class NyxTooltip : NyxWidget
         var border = theme.TooltipBorder;
         var textColor = theme.TextPrimary;
 
-        painter.FillRect(Bounds, bg);
-        painter.DrawRect(Bounds, border, 1);
+        painter.DrawShadow(Bounds, theme.SmallRadius, spread: 8, offsetY: 3, alpha: 115);
+        painter.FillRoundedRect(Bounds, bg, theme.SmallRadius);
+        painter.DrawRoundedRect(Bounds, border, theme.SmallRadius, 1);
 
         var lines = _text.Split('\n');
         var y = Bounds.Y + Pad;
@@ -139,18 +140,25 @@ public sealed class NyxTooltip : NyxWidget
             return;
 
         var lines = text.Split('\n');
-        var maxW = lines.Max(l => l.Length) * 7;
-        var tipW = Math.Max(80, maxW + Pad * 2);
+        var maxW = 0;
+        foreach (var line in lines)
+        {
+            painter.MeasureText(line, font, out var lw, out _);
+            if (lw > maxW) maxW = lw;
+        }
+        var tipW = Math.Max(64, maxW + Pad * 2);
         var tipH = lines.Length * LineHeight + Pad * 2;
         var tipX = anchor.X + (anchor.Width - tipW) / 2;
-        var tipY = anchor.Y - tipH - 4;
+        var tipY = anchor.Y - tipH - 6;
 
         var bg = theme.TooltipBackground;
         var border = theme.TooltipBorder;
         var textColor = theme.TextPrimary;
+        var tipRect = new NyxRect(tipX, tipY, tipW, tipH);
 
-        painter.FillRect(new NyxRect(tipX, tipY, tipW, tipH), bg);
-        painter.DrawRect(new NyxRect(tipX, tipY, tipW, tipH), border, 1);
+        painter.DrawShadow(tipRect, theme.SmallRadius, spread: 8, offsetY: 3, alpha: 115);
+        painter.FillRoundedRect(tipRect, bg, theme.SmallRadius);
+        painter.DrawRoundedRect(tipRect, border, theme.SmallRadius, 1);
 
         var y = tipY + Pad;
         foreach (var line in lines)

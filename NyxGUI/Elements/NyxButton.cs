@@ -18,6 +18,9 @@ public class NyxButton : NyxWidget, ICapturesPointer
         set => IsOn = value;
     }
 
+    /// <summary>Uses the theme's accent palette (primary CTA button) when no image skin is set.</summary>
+    public bool IsPrimary { get; set; }
+
     public event EventHandler<NyxClickEventArgs>? Click;
 
     /// <summary>Event raised when the button is right-clicked.</summary>
@@ -45,28 +48,52 @@ public class NyxButton : NyxWidget, ICapturesPointer
 
         try
         {
-            if (visual.Image is not null && !string.IsNullOrEmpty(visual.Image.ImageSource))
+            var hasSkin = visual.Image is not null && !string.IsNullOrEmpty(visual.Image.ImageSource);
+            var useAccent = !hasSkin && !visual.HasBackground && (IsPrimary || IsSelected);
+
+            if (hasSkin)
             {
                 PaintBackground(painter, visual);
+                if (visual.HasBorder)
+                    PaintStateBorder(painter, visual);
             }
             else if (visual.HasBackground)
             {
-                painter.FillRect(Bounds, Tint(visual.BackgroundColor!.Value, visual));
+                painter.FillRoundedRect(Bounds, Tint(visual.BackgroundColor!.Value, visual), theme.ControlRadius);
+                if (visual.HasBorder)
+                    painter.DrawRoundedRect(Bounds, Tint(visual.BorderColor!.Value, visual), theme.ControlRadius, visual.BorderWidth!.Value);
             }
             else
             {
-                var face = PointerPressed
-                    ? theme.ButtonFacePressed
-                    : PointerInside ? theme.ButtonFaceHover : theme.ButtonFace;
-                painter.FillRect(Bounds, Tint(face, visual));
+                var r = theme.ControlRadius;
+                NyxColor top, bot, border;
+                if (useAccent)
+                {
+                    top = PointerPressed ? theme.AccentPressed : PointerInside ? theme.AccentHover : theme.Accent;
+                    bot = PointerPressed ? theme.AccentPressed : theme.AccentPressed;
+                    border = PointerInside ? theme.AccentHover : theme.Accent;
+                }
+                else
+                {
+                    top = PointerPressed ? theme.ButtonFacePressed : PointerInside ? theme.ButtonFaceHover : theme.ButtonFace;
+                    bot = PointerPressed ? theme.ButtonFacePressed : PointerInside ? theme.ButtonFaceHoverBottom : theme.ButtonFaceBottom;
+                    border = PointerInside ? theme.ButtonBorderHover : theme.ButtonBorder;
+                }
+
+                painter.FillRectGradient(Bounds, Tint(top, visual), Tint(bot, visual), r);
+                if (!PointerPressed && Bounds.Height >= 16)
+                {
+                    // Subtle top specular highlight for depth
+                    painter.FillRect(new NyxRect(Bounds.X + 4, Bounds.Y + 1, Math.Max(0, Bounds.Width - 8), 1), Tint(theme.ButtonHighlight, visual));
+                }
+                painter.DrawRoundedRect(Bounds, Tint(visual.HasBorder ? visual.BorderColor!.Value : border, visual), r, visual.HasBorder ? visual.BorderWidth!.Value : 1);
             }
 
-            if (visual.HasBorder)
-                PaintStateBorder(painter, visual);
-            else
-                painter.DrawRect(Bounds, Tint(theme.ButtonBorder, visual), 1);
-
-            painter.DrawText(TextLayoutBounds, Label, NyxTextAlign.Center, Tint(theme.TextPrimary, visual), GetPaintFont());
+            var textColor = useAccent ? theme.TextOnAccent : theme.TextPrimary;
+            var textBounds = PointerPressed && !hasSkin
+                ? new NyxRect(TextLayoutBounds.X, TextLayoutBounds.Y + 1, TextLayoutBounds.Width, TextLayoutBounds.Height)
+                : TextLayoutBounds;
+            painter.DrawText(textBounds, Label, NyxTextAlign.Center, Tint(textColor, visual), GetPaintFont());
         }
         finally
         {
