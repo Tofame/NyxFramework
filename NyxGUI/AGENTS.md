@@ -8,6 +8,7 @@ This project is a standalone, decoupled widget tree and layout system (decoupled
 - **Declarative Parser**: Can initialize widget layouts from `.nyxui` definition templates.
 - **Layout & Anchoring**: Anchors use absolute screen coordinates, resolved in correct topological order when using sibling constraints.
 - **Modern Theme & Primitives**: `NyxGuiTheme` defines dark-slate surface/accent/semantic colors and radius tokens; `INyxGuiPainter` exposes default-implemented `FillRoundedRect`, `DrawRoundedRect`, `FillRectGradient`, `DrawShadow`, and `DrawCheckmark` primitives.
+- **Modal Focus Isolation**: Register modal popups via `NyxGuiRootStack.Add(root, isVisible, isModal: true)`. While visible, `HasActiveModal` and `CapturesGlobalShortcuts()` return `true` so host shortcuts, chat toggles, and game movement are blocked.
 
 ## Key Conventions & Guidelines
 

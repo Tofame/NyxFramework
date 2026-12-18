@@ -6,18 +6,22 @@ namespace Sandbox.UI.Inventory;
 /// <summary>OT-style prompt: how many stackable items to drop when releasing on another slot.</summary>
 public sealed class ItemMoveAmountDialog
 {
-    private const int PanelW = 280;
-    private const int PanelH = 132;
+    private const int PanelW = 300;
+    private const int PanelH = 166;
 
     private readonly NyxContainer _root;
-    private readonly NyxContainer _panel;
+    private readonly NyxCard _panel;
     private readonly NyxLabel _countLabel;
     private readonly NyxSlider _slider;
+    private readonly NyxButton _btnOne;
+    private readonly NyxButton _btnHalf;
+    private readonly NyxButton _btnMax;
     private readonly NyxButton _ok;
     private readonly NyxButton _cancel;
     private Action<ushort?>? _callback;
     private ushort _maxCount;
     private readonly StackAmountTyping _typing = new();
+    private bool _syncingSlider;
     private bool _enterWasDown;
     private bool _escapeWasDown;
 
@@ -29,26 +33,19 @@ public sealed class ItemMoveAmountDialog
         };
 
         var panelBounds = new NyxRect(0, 0, PanelW, PanelH);
-        _panel = new NyxContainer(panelBounds);
-        _panel.States.Normal.BackgroundColor = NyxColor.FromRgb(45, 45, 48);
-        _panel.States.Normal.BorderWidth = 1;
-        _panel.States.Normal.BorderColor = NyxColor.FromRgb(100, 100, 110);
-
-        var title = new NyxLabel { Align = NyxTextAlign.TopCenter }
-            .AnchorTop()
-            .AnchorLeft()
-            .AnchorRight()
-            .FixedHeight(18)
-            .Margin(12, 10, 12, 0);
-        title.Text = "How many to move?";
-        title.SetBounds(NyxLayoutResolver.Resolve(panelBounds, title));
+        _panel = new NyxCard(panelBounds)
+        {
+            Title = "How many to move?",
+            HeaderHeight = 34,
+            ShowShadow = true,
+        };
 
         _countLabel = new NyxLabel { Align = NyxTextAlign.TopCenter }
             .AnchorTop()
             .AnchorLeft()
             .AnchorRight()
-            .FixedHeight(18)
-            .Margin(12, 32, 12, 0);
+            .FixedHeight(20)
+            .Margin(14, 42, 14, 0);
         _countLabel.Text = "1";
         _countLabel.SetBounds(NyxLayoutResolver.Resolve(panelBounds, _countLabel));
 
@@ -56,29 +53,56 @@ public sealed class ItemMoveAmountDialog
             .AnchorTop()
             .AnchorLeft()
             .AnchorRight()
-            .FixedHeight(22)
-            .Margin(16, 54, 16, 0);
+            .FixedHeight(24)
+            .Margin(16, 66, 16, 0);
+        _slider.ValueChanged += OnSliderChanged;
         _slider.SetBounds(NyxLayoutResolver.Resolve(panelBounds, _slider));
 
-        _ok = new NyxButton { Label = "OK" }
+        _btnOne = new NyxButton { Label = "1" }
+            .AnchorTop()
+            .AnchorLeft()
+            .FixedSize(46, 22)
+            .Margin(16, 96, 0, 0);
+        _btnOne.Click += (_, _) => SetQuickAmount(1);
+        _btnOne.SetBounds(NyxLayoutResolver.Resolve(panelBounds, _btnOne));
+
+        _btnHalf = new NyxButton { Label = "Half" }
+            .AnchorTop()
+            .AnchorLeft()
+            .FixedSize(56, 22)
+            .Margin(68, 96, 0, 0);
+        _btnHalf.Click += (_, _) => SetQuickAmount((ushort)Math.Max(1, _maxCount / 2));
+        _btnHalf.SetBounds(NyxLayoutResolver.Resolve(panelBounds, _btnHalf));
+
+        _btnMax = new NyxButton { Label = "Max" }
+            .AnchorTop()
+            .AnchorLeft()
+            .FixedSize(52, 22)
+            .Margin(130, 96, 0, 0);
+        _btnMax.Click += (_, _) => SetQuickAmount(_maxCount);
+        _btnMax.SetBounds(NyxLayoutResolver.Resolve(panelBounds, _btnMax));
+
+        _ok = new NyxButton { Label = "OK", IsPrimary = true }
             .AnchorRight()
             .AnchorBottom()
-            .FixedSize(68, 26)
-            .Margin(0, 0, 84, 10);
+            .FixedSize(72, 28)
+            .Margin(0, 0, 90, 12);
         _ok.Click += (_, _) => Confirm();
         _ok.SetBounds(NyxLayoutResolver.Resolve(panelBounds, _ok));
 
         _cancel = new NyxButton { Label = "Cancel" }
             .AnchorRight()
             .AnchorBottom()
-            .FixedSize(64, 26)
-            .Margin(0, 0, 12, 10);
+            .FixedSize(70, 28)
+            .Margin(0, 0, 14, 12);
         _cancel.Click += (_, _) => Cancel();
         _cancel.SetBounds(NyxLayoutResolver.Resolve(panelBounds, _cancel));
 
-        _panel.AddChild(title);
         _panel.AddChild(_countLabel);
         _panel.AddChild(_slider);
+        _panel.AddChild(_btnOne);
+        _panel.AddChild(_btnHalf);
+        _panel.AddChild(_btnMax);
         _panel.AddChild(_ok);
         _panel.AddChild(_cancel);
         _root.AddChild(_panel);
@@ -151,20 +175,39 @@ public sealed class ItemMoveAmountDialog
         _root.Paint(painter, theme);
     }
 
+    private void SetQuickAmount(ushort amount)
+    {
+        _typing.Clear();
+        _syncingSlider = true;
+        _slider.Value = Math.Clamp(amount, (ushort)1, _maxCount);
+        _syncingSlider = false;
+        UpdateCountLabel();
+    }
+
     private void OnSliderChanged(object? sender, NyxSliderValueChangedEventArgs e)
     {
+        if (_syncingSlider)
+            return;
+
+        _typing.Clear();
         var i = (int)MathF.Round(Math.Clamp(e.Value, 1, _maxCount));
         if (Math.Abs(_slider.Value - i) > 0.01f)
+        {
+            _syncingSlider = true;
             _slider.Value = i;
+            _syncingSlider = false;
+        }
         UpdateCountLabel();
     }
 
     private void SyncSliderFromTyping(bool defaultToMax)
     {
+        _syncingSlider = true;
         if (_typing.TryGetAmount(_maxCount) is ushort typed)
             _slider.Value = typed;
         else if (defaultToMax)
             _slider.Value = _maxCount;
+        _syncingSlider = false;
 
         UpdateCountLabel();
     }

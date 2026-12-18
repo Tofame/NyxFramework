@@ -199,7 +199,7 @@ internal sealed class UISlotHost
         Icons = icons;
         _guiRoots = guiRoots;
         MoveAmount = new ItemMoveAmountDialog(viewportWidth, viewportHeight);
-        guiRoots.Add(MoveAmount.Root, () => MoveAmount.IsOpen);
+        guiRoots.Add(MoveAmount.Root, () => MoveAmount.IsOpen, isModal: true);
         Drag = new ItemDragService(this);
     }
 
@@ -236,6 +236,7 @@ internal sealed class UISlotHost
 
     public void PromptDropAmount(ushort maxCount, ushort? initialAmount, Action<ushort?> onChosen)
     {
+        _guiRoots.Focus.Clear();
         _guiRoots.BringToFront(MoveAmount.Root);
         MoveAmount.Show(maxCount, initialAmount, onChosen);
     }

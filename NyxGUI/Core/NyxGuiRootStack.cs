@@ -47,11 +47,26 @@ public sealed class NyxGuiRootStack
     public NyxGuiFocus Focus { get; } = new();
 
     /// <summary>Registers a root. Later adds are painted/input-tested above earlier adds unless reordered.</summary>
-    public void Add(NyxElement root, Func<bool>? isVisible = null)
+    public void Add(NyxElement root, Func<bool>? isVisible = null, bool isModal = false)
     {
         ArgumentNullException.ThrowIfNull(root);
         root.IsRoot = true;
-        _layers.Add(new Layer(root, isVisible));
+        _layers.Add(new Layer(root, isVisible, isModal));
+    }
+
+    /// <summary>True when at least one modal root layer is currently visible.</summary>
+    public bool HasActiveModal
+    {
+        get
+        {
+            for (var i = 0; i < _layers.Count; i++)
+            {
+                var layer = _layers[i];
+                if (layer.IsModal && layer.IsVisible && layer.Root.Visible)
+                    return true;
+            }
+            return false;
+        }
     }
 
     /// <summary>Removes a root from the stack.</summary>
@@ -131,8 +146,8 @@ public sealed class NyxGuiRootStack
     /// <summary>True when an editable text entry has keyboard focus.</summary>
     public bool HasFocusedTextEntry() => Focus.HasEditableTextEntry;
 
-    /// <summary>When true, host shortcuts should not run (e.g. panel toggle keys while typing).</summary>
-    public bool CapturesGlobalShortcuts() => Focus.CapturesGlobalShortcuts;
+    /// <summary>When true, host shortcuts should not run (e.g. panel toggle keys while typing or inside a modal dialog).</summary>
+    public bool CapturesGlobalShortcuts() => Focus.CapturesGlobalShortcuts || HasActiveModal;
 
     /// <summary>
     /// Routes keyboard events.  First raises routed <c>KeyDown</c> and <c>TextInput</c>
@@ -357,9 +372,10 @@ public sealed class NyxGuiRootStack
         }
     }
 
-    private sealed class Layer(NyxElement root, Func<bool>? isVisible)
+    private sealed class Layer(NyxElement root, Func<bool>? isVisible, bool isModal)
     {
         public NyxElement Root { get; } = root;
+        public bool IsModal { get; } = isModal;
         public bool IsVisible => isVisible?.Invoke() ?? true;
     }
 }

@@ -21,9 +21,10 @@ internal sealed class SandboxNyxGUIKeyboard
 			_repeatingKey = null;
 		}
 		var uiHasFocus = roots is not null && roots.Focus.FocusedElement is not null;
-        BlocksGameMovement = roots is not null && (NyxGuiKeyboardInput.HasFocusedTextEntry(roots) || uiHasFocus);
+		var hasModal = roots is not null && roots.HasActiveModal;
+        BlocksGameMovement = roots is not null && (hasModal || NyxGuiKeyboardInput.HasFocusedTextEntry(roots) || uiHasFocus);
 
-        if (roots is not null && BlocksGameMovement)
+        if (roots is not null && (NyxGuiKeyboardInput.HasFocusedTextEntry(roots) || uiHasFocus))
         {
             if (ShouldTrigger(keyboard, Key.Backspace))
                 roots.ProcessKeyboard(NyxGuiKey.Backspace);

@@ -16,4 +16,11 @@ public static class NyxGuiKeyboardInput
         ArgumentNullException.ThrowIfNull(roots);
         return roots.CapturesGlobalShortcuts();
     }
+
+    /// <summary>True when any visible modal root layer is currently open.</summary>
+    public static bool HasActiveModal(NyxGuiRootStack roots)
+    {
+        ArgumentNullException.ThrowIfNull(roots);
+        return roots.HasActiveModal;
+    }
 }

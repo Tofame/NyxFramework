@@ -60,7 +60,7 @@ internal sealed class ItemDragService
             }
         }
 
-        if (!_active)
+        if (!_active || _slots.MoveAmount.IsOpen)
             return;
 
         var pick = _slots.PickSlotAt(x, y);
@@ -102,8 +102,6 @@ internal sealed class ItemDragService
         {
             if (_slots.MoveAmount.IsOpen)
                 return;
-
-			RemoveFromSourceTemporarily();
 
             var target = _slots.PickSlotAt(_pointerX, _pointerY);
             if (target is not null)
@@ -266,6 +264,10 @@ internal sealed class ItemDragService
             return;
         }
 
+        // Remove from source only once the drop is actually committed, so the source
+        // slot stays visually intact while the split-amount dialog is open.
+        RemoveFromSourceTemporarily();
+
         var dest = target.ReadItem?.Invoke() ?? target.Item;
         if (!ValidateEquipmentDrop(target, placed, dest))
         {
@@ -406,6 +408,8 @@ internal sealed class ItemDragService
             return;
         }
 
+        RemoveFromSourceTemporarily();
+
         var placed = Item.Of(_payload.ItemTypeId, amount);
         var returned = Item.Of(_payload.ItemTypeId, (ushort)(_payload.Count - amount));
 
@@ -487,6 +491,8 @@ internal sealed class ItemDragService
             CancelDrag();
             return;
         }
+
+        RemoveFromSourceTemporarily();
 
         Item placed = _payload is ItemContainer container && amount == _payload.Count
             ? container
@@ -616,7 +622,7 @@ internal sealed class ItemDragService
 
     public void DrawGhost(NyxGuiRenderer painter, NyxGuiTheme theme, ItemIconRasterizer icons)
     {
-        if (!_active || _payload.IsEmpty)
+        if (!_active || _payload.IsEmpty || _slots.MoveAmount.IsOpen)
             return;
 
         const int size = 32;

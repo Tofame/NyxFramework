@@ -50,12 +50,14 @@ internal sealed class GameplayScreen : ISandboxScreen
 
 	public void Update(double deltaTime, IInputContext input, int winW, int winH, bool blocksMovement)
 	{
+		var modalOpen = _uiManager.GuiRoots?.HasActiveModal == true;
 		if (input.Keyboards.Count > 0)
 		{
-			_lanDialog.HandleKeyboard(input.Keyboards[0], blocksMovement);
+			if (!modalOpen)
+				_lanDialog.HandleKeyboard(input.Keyboards[0], blocksMovement);
 
-			var enterPressed = input.Keyboards[0].IsKeyPressed(Key.Enter);
-			if (enterPressed && !_enterWasDown && _chat is not null)
+			var enterPressed = input.Keyboards[0].IsKeyPressed(Key.Enter) || input.Keyboards[0].IsKeyPressed(Key.KeypadEnter);
+			if (enterPressed && !_enterWasDown && _chat is not null && !modalOpen && !_lanDialog.IsOpen)
 			{
 				if (_uiManager.GuiRoots is not null)
 				{
@@ -65,7 +67,7 @@ internal sealed class GameplayScreen : ISandboxScreen
 			_enterWasDown = enterPressed;
 		}
 
-		_gameWorld.Update(deltaTime, input, blocksMovement);
+		_gameWorld.Update(deltaTime, input, blocksMovement || modalOpen || _lanDialog.IsOpen);
 
 		var layout = SandboxLayout.Compute(winW, winH);
 		var gameW = _uiManager.GamePanel?.Bounds.Width ?? layout.GameWidthClamped;
