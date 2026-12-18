@@ -19,6 +19,7 @@ internal sealed class GuiFontRasterizer : IDisposable
     private SKFont? _font;
     private SKTypeface? _typeface;
     private bool _hardenPixels;
+    private int _lineHeight;
     
     private GuiFontAtlas? _atlas;
     private readonly Dictionary<char, GlyphInfo> _glyphs = new();
@@ -57,6 +58,8 @@ internal sealed class GuiFontRasterizer : IDisposable
             if (_typeface is null)
                 return false;
             _font = new SKFont(_typeface, sizePt);
+            _font.GetFontMetrics(out var metrics);
+            _lineHeight = Math.Max(1, (int)Math.Ceiling(-metrics.Ascent + metrics.Descent));
             _hardenPixels = hardenPixels;
             return true;
         }
@@ -190,19 +193,15 @@ internal sealed class GuiFontRasterizer : IDisposable
             return cached;
 
         float totalAdvance = 0f;
-        float maxHeight = 0f;
         foreach (var c in text)
         {
             if (GetGlyph(c, false, out var info))
-            {
                 totalAdvance += info.AdvanceX;
-                float rawH = info.Height > 0 ? info.Height - 16 : 0;
-                if (rawH > maxHeight)
-                    maxHeight = rawH;
-            }
         }
 
-        var result = ((int)Math.Ceiling(totalAdvance) + 2, (int)Math.Ceiling(maxHeight) + 2);
+        // Return the font's typographic line height (-ascent + descent) rather than
+        // the tight glyph bbox so lowercase strings align with the baseline and caret.
+        var result = ((int)Math.Ceiling(totalAdvance) + 2, _lineHeight);
         // Dynamic strings (timers, HP, chat) would otherwise grow the cache forever.
         if (_measureCache.Count >= MaxMeasureCacheEntries)
             _measureCache.Clear();
